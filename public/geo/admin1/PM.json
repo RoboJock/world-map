@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"Saint-Pierre"},"geometry":{"type":"Polygon","coordinates":[[[-56.15,46.79],[-56.15,46.79],[-56.15,46.79],[-56.15,46.79]]]}},{"type":"Feature","properties":{"name":"Miquelon-Langlade"},"geometry":{"type":"Polygon","coordinates":[[[-56.27,46.9],[-56.4,47.11],[-56.25,47.05],[-56.27,46.9]]]}}]}

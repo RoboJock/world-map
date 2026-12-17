@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"São Tomé"},"geometry":{"type":"Polygon","coordinates":[[[6.68,0.41],[6.74,0.22],[6.52,0.03],[6.46,0.22],[6.68,0.41]]]}},{"type":"Feature","properties":{"name":"Príncipe"},"geometry":{"type":"Polygon","coordinates":[[[7.46,1.67],[7.46,1.67],[7.46,1.67],[7.46,1.67]]]}}]}
