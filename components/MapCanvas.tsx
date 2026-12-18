@@ -207,13 +207,12 @@ export default function MapCanvas({
               <li>Drag the map to move it. Scroll, or pinch, to zoom.</li>
               <li>Point at a country to see its name, then click it.</li>
               <li>If states or provinces appear, click one to see its weather.</li>
-              <li>The card shows the temperature, conditions, and today&apos;s high and low. The button beside Weather switches Celsius and Fahrenheit.</li>
-              <li>Relevant news lists recent headlines. The i beside that heading says they can be several hours old.</li>
-              <li>The X hides the card so you can click the map. The place name brings the card back.</li>
-              <li>The globe returns to the world map. The i at the bottom says where the information comes from.</li>
+              <li>The current temperature and weather are shown for the selected region.</li>
+              <li>Recent news is shown for the selected region.</li>
+              <li>Click on the globe icon at any time to return to the main map screen.</li>
             </ul>
             <button type="button" className="map-intro-button" onClick={() => setOpened(true)}>
-              Explore the map
+              Choose a location
             </button>
           </section>
         </div>

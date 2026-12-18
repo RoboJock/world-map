@@ -13,6 +13,7 @@ All of these are free and called from the browser. No API key is required.
 - **Map:** [Natural Earth](https://www.naturalearthdata.com/) 110m country shapes, and simplified 10m state and province shapes. State files load only after you click a country. Natural Earth data is in the public domain.
 - **Weather:** [Open-Meteo](https://open-meteo.com/). Temperature, conditions, and today's high and low. No key.
 - **Headlines:** [urgent.news](https://urgent.news/) country editions. No key. Headlines are in English. A country with no edition shows "No headlines right now."
+- **Flags:** [Flagpedia](https://flagcdn.com/) for countries and the 50 United States. The [ISO 3166 flag set](https://github.com/amckenna41/iso3166-flags) for other states, provinces, and similar areas that have a flag. A place with no flag of its own shows the country flag.
 
 ## Run locally
 

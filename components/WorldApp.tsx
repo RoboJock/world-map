@@ -62,7 +62,6 @@ export default function WorldApp() {
   const [stateWeather, setStateWeather] = useState<Load<Weather>>({ status: "idle" });
   const [headlines, setHeadlines] = useState<Load<Headline[]>>({ status: "idle" });
   const [language, setLanguage] = useState("English");
-  const [detailsOpen, setDetailsOpen] = useState(true);
   const [unit, setUnit] = useState<"C" | "F">("C");
   const countryWeatherToken = useRef(0);
   const stateWeatherToken = useRef(0);
@@ -190,7 +189,6 @@ export default function WorldApp() {
     setStateName(null);
     setStateWeather({ status: "idle" });
     setLanguage("English");
-    setDetailsOpen(true);
     requestWeather(pointFrom(centroid), "country");
     loadHeadlines(nextCountry.iso2);
     loadStates(nextCountry.iso2);
@@ -210,10 +208,6 @@ export default function WorldApp() {
     setStatesStatus("hidden");
   }
 
-  function onClose() {
-    setDetailsOpen(false);
-  }
-
   const shownWeather = stateName ? stateWeather : countryWeather;
 
   return (
@@ -231,19 +225,14 @@ export default function WorldApp() {
           onState={onState}
         />
       )}
-      {country && !detailsOpen ? (
-        <button type="button" className="details-button" onClick={() => setDetailsOpen(true)}>
-          {stateName ? `${stateName}, ${country.name}` : country.name}
-        </button>
-      ) : null}
-      {country && detailsOpen ? (
+      {country ? (
         <PlacePanel
           countryName={country.name}
+          countryIso2={country.iso2}
           stateName={stateName}
           showWorld={statesStatus === "ready" || statesStatus === "loading"}
           statesStatus={statesStatus}
           onWorld={onWorld}
-          onClose={onClose}
           weather={shownWeather}
           unit={unit}
           onToggleUnit={() => setUnit((current) => (current === "C" ? "F" : "C"))}

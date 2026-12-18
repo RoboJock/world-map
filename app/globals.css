@@ -241,21 +241,6 @@ select {
   stroke-width: 1.6;
 }
 
-.details-button {
-  position: fixed;
-  z-index: 4;
-  top: 12px;
-  left: 12px;
-  max-width: min(240px, calc(100% - 24px));
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  color: var(--ink);
-  border-radius: 999px;
-  padding: 6px 12px;
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-
 .panel {
   position: fixed;
   z-index: 4;
@@ -296,6 +281,65 @@ select {
 .weather-heading h3,
 .news-heading h3 {
   margin-top: 0;
+}
+
+.panel-heading h2 {
+  min-width: 0;
+  flex: 1;
+}
+
+.panel-toggle,
+.news-toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.news-toggle {
+  width: auto;
+  gap: 6px;
+}
+
+.fold-caret {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+.place-flag {
+  height: 18px;
+  width: auto;
+  max-width: 32px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.place-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+.panel-toggle[aria-expanded="true"] .fold-caret,
+.news-toggle[aria-expanded="true"] .fold-caret {
+  transform: rotate(90deg);
 }
 
 .unit-button {
@@ -356,7 +400,7 @@ select {
 
 .panel-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
@@ -387,8 +431,7 @@ select {
   padding: 6px 12px;
 }
 
-.world-button,
-.close-button {
+.world-button {
   cursor: pointer;
 }
 
@@ -434,31 +477,6 @@ select {
   opacity: 1;
 }
 
-.close-button {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: rgba(196, 92, 92, 0.72);
-}
-
-.close-button svg {
-  display: block;
-  width: 14px;
-  height: 14px;
-}
-
-.close-button path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-}
-
 .temperature {
   margin: 8px 0 0;
   font-size: 2rem;
@@ -494,6 +512,17 @@ select {
 .domain {
   display: block;
   font-size: 0.85rem;
+}
+
+.show-more {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
 }
 
 @media (min-width: 800px) {

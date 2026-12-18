@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { countryFlagUrl, regionFlagUrl } from "@/lib/flags";
 import type { Headline } from "@/lib/news";
 import type { Weather } from "@/lib/weather";
 import { globePath } from "./globeIcon";
@@ -10,11 +12,11 @@ type Load<T> = { status: "idle" | "loading" | "empty" | "error" } | { status: "r
 
 type PlacePanelProps = {
   countryName: string | null;
+  countryIso2: string | null;
   stateName: string | null;
   showWorld: boolean;
   statesStatus: "hidden" | "loading" | "ready" | "missing" | "error";
   onWorld: () => void;
-  onClose: () => void;
   weather: Load<Weather>;
   unit: TempUnit;
   onToggleUnit: () => void;
@@ -31,11 +33,11 @@ function formatDegrees(value: number, unit: TempUnit): string {
 
 export default function PlacePanel({
   countryName,
+  countryIso2,
   stateName,
   showWorld,
   statesStatus,
   onWorld,
-  onClose,
   weather,
   unit,
   onToggleUnit,
@@ -44,7 +46,71 @@ export default function PlacePanel({
   languages,
   onLanguage,
 }: PlacePanelProps) {
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [newsOpen, setNewsOpen] = useState(true);
+  const [newsMore, setNewsMore] = useState(false);
+  const [failedFlag, setFailedFlag] = useState<string | null>(null);
+  const nameRef = useRef<HTMLSpanElement>(null);
   const placeLabel = stateName && countryName ? `${stateName}, ${countryName}` : countryName;
+  const regionFlag = regionFlagUrl(countryIso2, stateName);
+  const countryFlag = countryFlagUrl(countryIso2);
+  const flagSrc =
+    regionFlag && failedFlag !== regionFlag
+      ? regionFlag
+      : countryFlag && failedFlag !== countryFlag
+        ? countryFlag
+        : null;
+
+  useEffect(() => {
+    setPanelOpen(true);
+    setFailedFlag(null);
+    setNewsMore(false);
+  }, [countryName, stateName]);
+
+  useLayoutEffect(() => {
+    const name = nameRef.current;
+    const button = name?.parentElement;
+    if (!name || !button) return;
+    const fit = () => {
+      const styles = getComputedStyle(button);
+      const gap = parseFloat(styles.columnGap || styles.gap) || 0;
+      let used = 0;
+      let siblings = 0;
+      for (const child of button.children) {
+        if (child === name) continue;
+        used += child.getBoundingClientRect().width;
+        siblings += 1;
+      }
+      const available = button.clientWidth - used - gap * siblings;
+      if (available <= 0) return;
+      const previous = name.style.fontSize;
+      name.style.fontSize = "";
+      const max = parseFloat(getComputedStyle(name).fontSize);
+      name.style.fontSize = previous;
+      const probe = document.createElement("span");
+      probe.style.font = getComputedStyle(name).font;
+      probe.style.fontSize = `${max}px`;
+      probe.style.fontWeight = "700";
+      probe.style.whiteSpace = "nowrap";
+      probe.style.position = "absolute";
+      probe.style.visibility = "hidden";
+      probe.textContent = name.textContent;
+      document.body.appendChild(probe);
+      let size = max;
+      while (probe.scrollWidth > available && size > 13) {
+        size -= 0.5;
+        probe.style.fontSize = `${size}px`;
+      }
+      probe.remove();
+      const next = size < max - 0.1 ? `${size}px` : "";
+      if (name.style.fontSize !== next) name.style.fontSize = next;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(button);
+    observer.observe(name);
+    return () => observer.disconnect();
+  }, [placeLabel, flagSrc]);
   const visibleHeadlines =
     headlines.status === "ready"
       ? headlines.data.filter((item) => item.language === language).slice(0, 5)
@@ -57,7 +123,29 @@ export default function PlacePanel({
       ) : (
         <>
           <div className="panel-heading">
-            <h2>{placeLabel}</h2>
+            <h2>
+              <button
+                type="button"
+                className="panel-toggle"
+                aria-expanded={panelOpen}
+                onClick={() => setPanelOpen((open) => !open)}
+              >
+                <svg className="fold-caret" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6 3.5 L12 8 L6 12.5 Z" />
+                </svg>
+                {flagSrc ? (
+                  <img
+                    className="place-flag"
+                    src={flagSrc}
+                    alt=""
+                    onError={() => setFailedFlag(flagSrc)}
+                  />
+                ) : null}
+                <span className="place-name" ref={nameRef}>
+                  {placeLabel}
+                </span>
+              </button>
+            </h2>
             <div className="panel-actions">
               {showWorld ? (
                 <button type="button" className="world-button" onClick={onWorld} aria-label="Return to the world map">
@@ -67,14 +155,11 @@ export default function PlacePanel({
                   <span className="world-tip">Return to the world map</span>
                 </button>
               ) : null}
-              <button type="button" className="close-button" onClick={onClose} aria-label="Hide">
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M4 4 L12 12 M12 4 L4 12" />
-                </svg>
-              </button>
             </div>
           </div>
 
+          {panelOpen ? (
+            <>
           {statesStatus === "loading" ? <p className="status">Loading states…</p> : null}
           {statesStatus === "missing" ? (
             <p className="note">This country has no state or province map.</p>
@@ -112,7 +197,19 @@ export default function PlacePanel({
           ) : null}
 
           <div className="news-heading">
-            <h3>Relevant news</h3>
+            <h3>
+              <button
+                type="button"
+                className="news-toggle"
+                aria-expanded={newsOpen}
+                onClick={() => setNewsOpen((open) => !open)}
+              >
+                <svg className="fold-caret" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6 3.5 L12 8 L6 12.5 Z" />
+                </svg>
+                Relevant news
+              </button>
+            </h3>
             <button type="button" className="news-info" aria-label="Headlines can be several hours old.">
               i
               <span className="news-tip" role="tooltip">
@@ -120,36 +217,49 @@ export default function PlacePanel({
               </span>
             </button>
           </div>
-          {languages.length > 1 ? (
-            <label className="language">
-              Language
-              <select value={language} onChange={(event) => onLanguage(event.target.value)}>
-                {languages.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {newsOpen ? (
+            <>
+              {languages.length > 1 ? (
+                <label className="language">
+                  Language
+                  <select value={language} onChange={(event) => onLanguage(event.target.value)}>
+                    {languages.map((item) => (
+                      <option key={item} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {headlines.status === "loading" ? <p className="status">Loading headlines…</p> : null}
+              {headlines.status === "empty" || headlines.status === "error" ? (
+                <p className="status">No headlines right now.</p>
+              ) : null}
+              {headlines.status === "ready" && visibleHeadlines.length === 0 ? (
+                <p className="status">No headlines right now.</p>
+              ) : null}
+              {visibleHeadlines.length > 0 ? (
+                <>
+                  <ul className="headlines">
+                    {(newsMore ? visibleHeadlines : visibleHeadlines.slice(0, 2)).map((item) => (
+                      <li key={item.url}>
+                        <a href={item.url} target="_blank" rel="noreferrer">
+                          {item.title}
+                        </a>
+                        {item.domain ? <span className="domain">{item.domain}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                  {visibleHeadlines.length > 2 ? (
+                    <button type="button" className="show-more" onClick={() => setNewsMore((open) => !open)}>
+                      {newsMore ? "Show less" : "Show more"}
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+            </>
           ) : null}
-          {headlines.status === "loading" ? <p className="status">Loading headlines…</p> : null}
-          {headlines.status === "empty" || headlines.status === "error" ? (
-            <p className="status">No headlines right now.</p>
-          ) : null}
-          {headlines.status === "ready" && visibleHeadlines.length === 0 ? (
-            <p className="status">No headlines right now.</p>
-          ) : null}
-          {visibleHeadlines.length > 0 ? (
-            <ul className="headlines">
-              {visibleHeadlines.map((item) => (
-                <li key={item.url}>
-                  <a href={item.url} target="_blank" rel="noreferrer">
-                    {item.title}
-                  </a>
-                  {item.domain ? <span className="domain">{item.domain}</span> : null}
-                </li>
-              ))}
-            </ul>
+            </>
           ) : null}
         </>
       )}
