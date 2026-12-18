@@ -1,31 +1,76 @@
 import { createCoordinates, type Coordinates } from "@vnedyalk0v/react19-simple-maps";
-import { geoCentroid, geoMercator, type GeoPermissibleObjects } from "d3-geo";
-import type { Feature, FeatureCollection, Geometry } from "geojson";
+import { geoBounds, geoMercator, type GeoPermissibleObjects } from "d3-geo";
+import type { Feature, Geometry } from "geojson";
 
-function densestFeatures(features: Feature<Geometry>[]): Feature<Geometry>[] {
-  const placed = features.flatMap((feature) => {
-    const [longitude, latitude] = geoCentroid(feature);
-    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return [];
-    return [{ feature, longitude, latitude }];
+const joinGap = 1.5;
+
+type Placed = {
+  feature: Feature<Geometry>;
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+  crosses: boolean;
+};
+
+function placedFeatures(features: Feature<Geometry>[]): Placed[] {
+  return features.flatMap((feature) => {
+    try {
+      const [[west, south], [east, north]] = geoBounds(feature);
+      if (![west, south, east, north].every(Number.isFinite)) return [];
+      return [{ feature, west, south, east, north, crosses: east < west }];
+    } catch {
+      return [];
+    }
   });
-  if (placed.length < 4) return features;
-
-  let best: typeof placed = [];
-  for (const start of placed) {
-    const group = placed.filter((item) => {
-      let longitudeGap = item.longitude - start.longitude;
-      if (longitudeGap < 0) longitudeGap += 360;
-      const latitudeGap = Math.abs(item.latitude - start.latitude);
-      return longitudeGap <= 60 && latitudeGap <= 35;
-    });
-    if (group.length > best.length) best = group;
-  }
-  return best.map((item) => item.feature);
 }
 
-export function featuresForFit(collection: FeatureCollection): Feature<Geometry>[] {
-  const clustered = densestFeatures(collection.features);
-  return clustered.length >= 2 ? clustered : collection.features;
+function longitudeGap(a: Placed, b: Placed): number {
+  if (a.crosses || b.crosses) return Number.POSITIVE_INFINITY;
+  if (a.east >= b.west && b.east >= a.west) return 0;
+  const direct = a.east < b.west ? b.west - a.east : a.west - b.east;
+  const wrapped = Math.min(b.west + 360 - a.east, a.west + 360 - b.east);
+  return Math.min(direct, wrapped);
+}
+
+function latitudeGap(a: Placed, b: Placed): number {
+  if (a.north >= b.south && b.north >= a.south) return 0;
+  return a.north < b.south ? b.south - a.north : a.south - b.north;
+}
+
+// The main view keeps areas that sit together. Far-off areas, such as Hawaii,
+// stay out of that frame so the mainland is not shrunk to a speck.
+export function splitFeatures(features: Feature<Geometry>[]): {
+  main: Feature<Geometry>[];
+  distant: Feature<Geometry>[];
+} {
+  if (features.length < 4) return { main: features, distant: [] };
+  const placed = placedFeatures(features);
+  if (placed.length < 4) return { main: features, distant: [] };
+
+  const parent = placed.map((_, index) => index);
+  const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
+  for (let i = 0; i < placed.length; i += 1) {
+    if (placed[i].crosses) continue;
+    for (let j = i + 1; j < placed.length; j += 1) {
+      if (placed[j].crosses) continue;
+      if (longitudeGap(placed[i], placed[j]) <= joinGap && latitudeGap(placed[i], placed[j]) <= joinGap) {
+        parent[find(j)] = find(i);
+      }
+    }
+  }
+
+  const groups = new Map<number, Feature<Geometry>[]>();
+  placed.forEach((item, index) => {
+    const id = item.crosses ? -(index + 1) : find(index);
+    const group = groups.get(id);
+    if (group) group.push(item.feature);
+    else groups.set(id, [item.feature]);
+  });
+  const ordered = [...groups.values()].sort((a, b) => b.length - a.length);
+  const main = ordered[0] ?? [];
+  if (main.length < 2) return { main: features, distant: [] };
+  return { main, distant: ordered.slice(1).flat() };
 }
 
 export function fitWorld(width: number, height: number): { scale: number; center: Coordinates } | null {
@@ -34,11 +79,11 @@ export function fitWorld(width: number, height: number): { scale: number; center
       type: "Polygon",
       coordinates: [
         [
-          [-180, -56],
-          [180, -56],
+          [-180, -72],
+          [180, -72],
           [180, 72],
           [-180, 72],
-          [-180, -56],
+          [-180, -72],
         ],
       ],
     },

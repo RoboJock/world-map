@@ -70,6 +70,119 @@ select {
   color: var(--muted);
 }
 
+.address-search {
+  position: fixed;
+  z-index: 5;
+  top: 16px;
+  left: 50%;
+  width: min(440px, calc(100% - 32px));
+  transform: translateX(-50%);
+}
+
+.address-search form {
+  position: relative;
+}
+
+.address-search input {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(10, 22, 34, 0.78);
+  color: #f7f4ee;
+  border-radius: 999px;
+  padding: 10px 44px 10px 16px;
+  box-shadow: 0 8px 22px rgba(8, 12, 16, 0.28);
+}
+
+.address-search input::placeholder {
+  color: rgba(247, 244, 238, 0.7);
+}
+
+.address-search form button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #f7f4ee;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.address-search form button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.address-search form button path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.address-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: min(360px, 46vh);
+  overflow: auto;
+  background: rgba(10, 22, 34, 0.96);
+  color: #f7f4ee;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  box-shadow: 0 14px 32px rgba(8, 12, 16, 0.38);
+}
+
+.address-note {
+  padding: 8px 10px;
+  color: rgba(247, 244, 238, 0.72);
+}
+
+.address-results button {
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-weight: 450;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.address-results button[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.address-results mark {
+  background: transparent;
+  color: inherit;
+  font-weight: 750;
+}
+
+@media (min-width: 800px) {
+  .address-search.shifted {
+    left: calc(28px + min(360px, 100% - 32px));
+    width: min(440px, calc(100% - 44px - min(360px, 100% - 32px)));
+    transform: none;
+  }
+}
+
 .info-button {
   position: fixed;
   z-index: 6;
@@ -90,36 +203,9 @@ select {
   font-style: italic;
   font-weight: 650;
   line-height: 1;
+  padding: 0;
   text-decoration: none;
-}
-
-.info-page {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 48px 20px 64px;
-}
-
-.info-page h1 {
-  margin: 12px 0 8px;
-  font-size: 1.7rem;
-}
-
-.info-page h2 {
-  margin: 22px 0 6px;
-  font-size: 1rem;
-}
-
-.info-page p {
-  margin: 0;
-  line-height: 1.5;
-}
-
-.info-page a {
-  color: var(--selected);
-}
-
-.info-page a.info-button {
-  color: var(--ink);
+  cursor: pointer;
 }
 
 .map-frame {
@@ -139,9 +225,17 @@ select {
   background: rgba(8, 12, 16, 0.46);
 }
 
+.guide-veil {
+  position: fixed;
+  z-index: 7;
+  padding: 36px 16px;
+  box-sizing: border-box;
+}
+
 .map-intro {
-  width: min(460px, calc(100% - 32px));
-  max-height: calc(100% - 72px);
+  width: min(460px, 100%);
+  min-height: 0;
+  max-height: 100%;
   overflow: auto;
   padding: 22px 22px 20px;
   border: 1px solid var(--line);
@@ -170,13 +264,56 @@ select {
 }
 
 .map-intro ul {
-  margin: 0 0 16px;
+  margin: 0;
   padding: 0;
   list-style-position: inside;
 }
 
+.map-intro p + p {
+  margin-top: 10px;
+}
+
+.map-intro a {
+  color: var(--selected);
+}
+
+.source-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.source-toggle .fold-caret {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+}
+
+.source-toggle[aria-expanded="true"] .fold-caret {
+  transform: rotate(90deg);
+}
+
+.source-copy {
+  text-align: center;
+  padding-bottom: 8px;
+}
+
 .map-intro li + li {
   margin-top: 8px;
+}
+
+.map-intro-actions {
+  margin: 16px 0 0;
+  padding: 0;
+  background: var(--panel);
 }
 
 .map-intro-button {
@@ -189,6 +326,23 @@ select {
   font-size: 0.95rem;
   font-weight: 650;
   cursor: pointer;
+}
+
+.map-intro-skip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.map-intro-skip input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--selected);
 }
 
 .hover-label {
@@ -213,12 +367,187 @@ select {
   cursor: grab;
 }
 
+.distant-areas {
+  position: fixed;
+  z-index: 4;
+  right: 16px;
+  bottom: 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+
+.distant-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 132px;
+  margin: 0;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sea-deep) 72%, var(--panel));
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.distant-area.selected {
+  border-color: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--selected);
+}
+
+.distant-area svg,
+.distant-area svg:active {
+  display: block;
+  width: 116px;
+  height: 64px;
+  cursor: pointer;
+}
+
+.distant-area path {
+  fill: var(--land);
+  stroke: var(--border);
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+}
+
+.distant-area.selected path {
+  fill: var(--selected);
+}
+
+.distant-area span {
+  max-width: 116px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+}
+
+@media (max-width: 799px) {
+  .distant-areas {
+    top: 68px;
+    right: 12px;
+    bottom: auto;
+    left: 12px;
+    flex-direction: row;
+    max-height: none;
+  }
+
+  .distant-area {
+    flex: 0 0 132px;
+  }
+}
+
 .map-frame svg:active {
   cursor: grabbing;
 }
 
 .map-status {
   margin: 24px;
+}
+
+.lake {
+  fill: var(--sea);
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.capital-dot {
+  fill: #f7f4ee;
+  stroke: #1c2430;
+  stroke-width: 1;
+}
+
+.capital-dot.country {
+  fill: #f4d56a;
+}
+
+.capital-name,
+.continent-name {
+  fill: #14384f;
+  stroke: rgba(255, 255, 255, 0.9);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-weight: 650;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.continent-name {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.terrain-toggle {
+  position: fixed;
+  z-index: 5;
+  top: 16px;
+  right: 16px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(10, 22, 34, 0.78);
+  color: #f7f4ee;
+  font-weight: 650;
+  box-shadow: 0 8px 22px rgba(8, 12, 16, 0.28);
+  cursor: pointer;
+}
+
+.terrain-toggle.on {
+  background: #e7f4fc;
+  color: #14384f;
+  border-color: transparent;
+}
+
+.continent-globe {
+  position: fixed;
+  z-index: 5;
+  top: 18px;
+  left: 16px;
+  color: var(--ink);
+}
+
+@media (max-width: 799px) {
+  .terrain-toggle {
+    top: auto;
+    right: 12px;
+    bottom: 16px;
+  }
+}
+
+.water-label {
+  fill: #14384f;
+  stroke: rgba(255, 255, 255, 0.88);
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  letter-spacing: 0.03em;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  pointer-events: none;
+  user-select: none;
+}
+
+.water-label.ocean {
+  letter-spacing: 0.12em;
+}
+
+@media (prefers-color-scheme: dark) {
+  .water-label,
+  .capital-name,
+  .continent-name {
+    fill: #e7f4fc;
+    stroke: rgba(6, 22, 38, 0.78);
+  }
 }
 
 .graticule {
@@ -254,6 +583,10 @@ select {
   border-radius: 16px;
   padding: 16px 18px 18px;
   box-shadow: 0 10px 30px rgba(8, 12, 16, 0.28);
+}
+
+.panel.collapsed {
+  overflow: visible;
 }
 
 .panel h2,

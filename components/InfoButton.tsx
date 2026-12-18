@@ -1,9 +1,11 @@
-import Link from "next/link";
+type InfoButtonProps = {
+  onClick: () => void;
+};
 
-export default function InfoButton() {
+export default function InfoButton({ onClick }: InfoButtonProps) {
   return (
-    <Link href="/info" className="info-button" aria-label="Information">
+    <button type="button" className="info-button" aria-label="Information" onClick={onClick}>
       i
-    </Link>
+    </button>
   );
 }

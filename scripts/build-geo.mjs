@@ -13,7 +13,7 @@ const adminDir = join(geoDir, "admin1");
 const admin0Url =
   "https://raw.githubusercontent.com/martynafford/natural-earth-geojson/master/110m/cultural/ne_110m_admin_0_countries.json";
 const admin1Url =
-  "https://raw.githubusercontent.com/martynafford/natural-earth-geojson/master/10m/cultural/ne_10m_admin_1_states_provinces.json";
+  "https://raw.githubusercontent.com/martynafford/natural-earth-geojson/master/10m/cultural/ne_10m_admin_1_states_provinces_lakes.json";
 const codesUrl =
   "https://raw.githubusercontent.com/datasets/country-codes/master/data/country-codes.csv";
 
@@ -198,7 +198,7 @@ function countryIso2(properties) {
 const [atlasText, admin0, admin1, codesCsv] = await Promise.all([
   readFile(join(root, "node_modules", "world-atlas", "countries-110m.json"), "utf8"),
   download(admin0Url, true),
-  cachedJson(admin1Url, join(root, "scripts", "cache", "admin1-10m.json")),
+  cachedJson(admin1Url, join(root, "scripts", "cache", "admin1-10m-lakes.json")),
   download(codesUrl, false),
 ]);
 

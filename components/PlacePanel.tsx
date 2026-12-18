@@ -14,6 +14,9 @@ type PlacePanelProps = {
   countryName: string | null;
   countryIso2: string | null;
   stateName: string | null;
+  title?: string | null;
+  flagName?: string | null;
+  showWeather?: boolean;
   showWorld: boolean;
   statesStatus: "hidden" | "loading" | "ready" | "missing" | "error";
   onWorld: () => void;
@@ -35,6 +38,9 @@ export default function PlacePanel({
   countryName,
   countryIso2,
   stateName,
+  title = null,
+  flagName = null,
+  showWeather = false,
   showWorld,
   statesStatus,
   onWorld,
@@ -51,8 +57,8 @@ export default function PlacePanel({
   const [newsMore, setNewsMore] = useState(false);
   const [failedFlag, setFailedFlag] = useState<string | null>(null);
   const nameRef = useRef<HTMLSpanElement>(null);
-  const placeLabel = stateName && countryName ? `${stateName}, ${countryName}` : countryName;
-  const regionFlag = regionFlagUrl(countryIso2, stateName);
+  const placeLabel = title || (stateName && countryName ? `${stateName}, ${countryName}` : countryName);
+  const regionFlag = regionFlagUrl(countryIso2, flagName || stateName);
   const countryFlag = countryFlagUrl(countryIso2);
   const flagSrc =
     regionFlag && failedFlag !== regionFlag
@@ -65,7 +71,7 @@ export default function PlacePanel({
     setPanelOpen(true);
     setFailedFlag(null);
     setNewsMore(false);
-  }, [countryName, stateName]);
+  }, [countryName, stateName, title]);
 
   useLayoutEffect(() => {
     const name = nameRef.current;
@@ -117,7 +123,7 @@ export default function PlacePanel({
       : [];
 
   return (
-    <section className="panel" aria-live="polite">
+    <section className={panelOpen ? "panel" : "panel collapsed"} aria-live="polite">
       {!countryName ? (
         <p className="prompt">Click a country.</p>
       ) : (
@@ -165,35 +171,39 @@ export default function PlacePanel({
             <p className="note">This country has no state or province map.</p>
           ) : null}
           {statesStatus === "error" ? (
-            <p className="note">State boundaries did not load. Country weather and headlines are still shown.</p>
+            <p className="note">State boundaries did not load. Headlines are still shown.</p>
           ) : null}
           {statesStatus === "ready" && !stateName ? (
             <p className="note">Click a state or province.</p>
           ) : null}
 
-          <div className="weather-heading">
-            <h3>Weather</h3>
-            <button
-              type="button"
-              className="unit-button"
-              onClick={onToggleUnit}
-              aria-label={unit === "C" ? "Switch to Fahrenheit" : "Switch to Celsius"}
-            >
-              {unit === "C" ? "°F" : "°C"}
-            </button>
-          </div>
-          {weather.status === "loading" ? <p className="status">Loading weather…</p> : null}
-          {weather.status === "error" ? <p className="status">Weather is not available right now.</p> : null}
-          {weather.status === "ready" ? (
-            <div className="weather">
-              <p className="temperature">{formatDegrees(weather.data.temperature, unit)}</p>
-              <p>{weather.data.conditions}</p>
-              {weather.data.high !== null && weather.data.low !== null ? (
-                <p>
-                  High {formatDegrees(weather.data.high, unit)} · Low {formatDegrees(weather.data.low, unit)}
-                </p>
+          {showWeather || stateName ? (
+            <>
+              <div className="weather-heading">
+                <h3>Weather</h3>
+                <button
+                  type="button"
+                  className="unit-button"
+                  onClick={onToggleUnit}
+                  aria-label={unit === "C" ? "Switch to Fahrenheit" : "Switch to Celsius"}
+                >
+                  {unit === "C" ? "°F" : "°C"}
+                </button>
+              </div>
+              {weather.status === "loading" ? <p className="status">Loading weather…</p> : null}
+              {weather.status === "error" ? <p className="status">Weather is not available right now.</p> : null}
+              {weather.status === "ready" ? (
+                <div className="weather">
+                  <p className="temperature">{formatDegrees(weather.data.temperature, unit)}</p>
+                  <p>{weather.data.conditions}</p>
+                  {weather.data.high !== null && weather.data.low !== null ? (
+                    <p>
+                      High {formatDegrees(weather.data.high, unit)} · Low {formatDegrees(weather.data.low, unit)}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
-            </div>
+            </>
           ) : null}
 
           <div className="news-heading">
