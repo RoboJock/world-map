@@ -2,6 +2,9 @@
 
 import type { Headline } from "@/lib/news";
 import type { Weather } from "@/lib/weather";
+import { globePath } from "./globeIcon";
+
+export type TempUnit = "C" | "F";
 
 type Load<T> = { status: "idle" | "loading" | "empty" | "error" } | { status: "ready"; data: T };
 
@@ -13,14 +16,17 @@ type PlacePanelProps = {
   onWorld: () => void;
   onClose: () => void;
   weather: Load<Weather>;
+  unit: TempUnit;
+  onToggleUnit: () => void;
   headlines: Load<Headline[]>;
   language: string;
   languages: string[];
   onLanguage: (language: string) => void;
 };
 
-function formatDegrees(value: number): string {
-  return `${value.toFixed(1)}°C`;
+function formatDegrees(value: number, unit: TempUnit): string {
+  const shown = unit === "F" ? (value * 9) / 5 + 32 : value;
+  return `${shown.toFixed(1)}°${unit}`;
 }
 
 export default function PlacePanel({
@@ -31,6 +37,8 @@ export default function PlacePanel({
   onWorld,
   onClose,
   weather,
+  unit,
+  onToggleUnit,
   headlines,
   language,
   languages,
@@ -52,11 +60,14 @@ export default function PlacePanel({
             <h2>{placeLabel}</h2>
             <div className="panel-actions">
               {showWorld ? (
-                <button type="button" className="world-button" onClick={onWorld}>
-                  World
+                <button type="button" className="world-button" onClick={onWorld} aria-label="Return to the world map">
+                  <svg viewBox="0 0 64 64" aria-hidden="true">
+                    <path className="earth-land" fillRule="evenodd" d={globePath} />
+                  </svg>
+                  <span className="world-tip">Return to the world map</span>
                 </button>
               ) : null}
-              <button type="button" className="close-button" onClick={onClose} aria-label="Close">
+              <button type="button" className="close-button" onClick={onClose} aria-label="Hide">
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M4 4 L12 12 M12 4 L4 12" />
                 </svg>
@@ -75,30 +86,40 @@ export default function PlacePanel({
             <p className="note">Click a state or province.</p>
           ) : null}
 
-          <h3>Weather</h3>
+          <div className="weather-heading">
+            <h3>Weather</h3>
+            <button
+              type="button"
+              className="unit-button"
+              onClick={onToggleUnit}
+              aria-label={unit === "C" ? "Switch to Fahrenheit" : "Switch to Celsius"}
+            >
+              {unit === "C" ? "°F" : "°C"}
+            </button>
+          </div>
           {weather.status === "loading" ? <p className="status">Loading weather…</p> : null}
           {weather.status === "error" ? <p className="status">Weather is not available right now.</p> : null}
           {weather.status === "ready" ? (
             <div className="weather">
-              <p className="temperature">{formatDegrees(weather.data.temperature)}</p>
+              <p className="temperature">{formatDegrees(weather.data.temperature, unit)}</p>
               <p>{weather.data.conditions}</p>
               {weather.data.high !== null && weather.data.low !== null ? (
                 <p>
-                  High {formatDegrees(weather.data.high)} · Low {formatDegrees(weather.data.low)}
+                  High {formatDegrees(weather.data.high, unit)} · Low {formatDegrees(weather.data.low, unit)}
                 </p>
               ) : null}
             </div>
           ) : null}
-          <p className="credit">
-            Weather data by{" "}
-            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-              Open-Meteo
-            </a>
-            .
-          </p>
 
-          <h3>Headlines</h3>
-          <p className="delay">Headlines can be several hours old.</p>
+          <div className="news-heading">
+            <h3>Relevant news</h3>
+            <button type="button" className="news-info" aria-label="Headlines can be several hours old.">
+              i
+              <span className="news-tip" role="tooltip">
+                Headlines can be several hours old.
+              </span>
+            </button>
+          </div>
           {languages.length > 1 ? (
             <label className="language">
               Language
@@ -130,13 +151,6 @@ export default function PlacePanel({
               ))}
             </ul>
           ) : null}
-          <p className="credit">
-            Headlines from{" "}
-            <a href="https://www.gdeltproject.org/" target="_blank" rel="noreferrer">
-              the GDELT Project
-            </a>
-            .
-          </p>
         </>
       )}
     </section>

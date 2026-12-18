@@ -56,14 +56,12 @@ export default function MapCanvas({
   const pointerRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [hover, setHover] = useState<HoverLabel | null>(null);
   const [opened, setOpened] = useState(false);
-  const [readyToOpen, setReadyToOpen] = useState(true);
   const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
   const blocked = showPrompt && !opened;
 
   useEffect(() => {
     if (!showPrompt) {
       setOpened(false);
-      setReadyToOpen(false);
       return;
     }
     setHover(null);
@@ -83,11 +81,6 @@ export default function MapCanvas({
     observer.observe(frame);
     return () => observer.disconnect();
   }, []);
-
-  function revealMap(event: ReactPointerEvent<HTMLElement>) {
-    if (event.pointerType !== "mouse" || !readyToOpen) return;
-    setOpened(true);
-  }
 
   const fitted = useMemo(() => {
     if (size.width < 2 || size.height < 2) return null;
@@ -203,15 +196,26 @@ export default function MapCanvas({
         </p>
       ) : null}
       {blocked && geography ? (
-        <div
-          className="map-veil"
-          onPointerEnter={revealMap}
-          onPointerLeave={() => setReadyToOpen(true)}
-          onClick={() => setOpened(true)}
-        >
-          <button type="button" className="map-veil-button" onClick={() => setOpened(true)}>
-            Click a country.
-          </button>
+        <div className="map-veil">
+          <section className="map-intro" aria-labelledby="map-intro-title">
+            <h1 id="map-intro-title">World map</h1>
+            <p>
+              Pick a country to see today&apos;s weather and a short list of news from that country.
+            </p>
+            <h2>How to use it</h2>
+            <ul>
+              <li>Drag the map to move it. Scroll, or pinch, to zoom.</li>
+              <li>Point at a country to see its name, then click it.</li>
+              <li>If states or provinces appear, click one to see its weather.</li>
+              <li>The card shows the temperature, conditions, and today&apos;s high and low. The button beside Weather switches Celsius and Fahrenheit.</li>
+              <li>Relevant news lists recent headlines. The i beside that heading says they can be several hours old.</li>
+              <li>The X hides the card so you can click the map. The place name brings the card back.</li>
+              <li>The globe returns to the world map. The i at the bottom says where the information comes from.</li>
+            </ul>
+            <button type="button" className="map-intro-button" onClick={() => setOpened(true)}>
+              Explore the map
+            </button>
+          </section>
         </div>
       ) : null}
     </div>

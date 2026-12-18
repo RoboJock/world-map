@@ -12,7 +12,7 @@ All of these are free and called from the browser. No API key is required.
 
 - **Map:** [Natural Earth](https://www.naturalearthdata.com/) 110m country shapes, and simplified 10m state and province shapes. State files load only after you click a country. Natural Earth data is in the public domain.
 - **Weather:** [Open-Meteo](https://open-meteo.com/). Temperature, conditions, and today's high and low. No key.
-- **Headlines:** [GDELT Project](https://www.gdeltproject.org/) DOC 2.0 API. No key. The default list is English. A language choice appears only when that response includes another language. GDELT asks callers to wait several seconds between requests, so a busy moment shows "No headlines right now."
+- **Headlines:** [urgent.news](https://urgent.news/) country editions. No key. Headlines are in English. A country with no edition shows "No headlines right now."
 
 ## Run locally
 

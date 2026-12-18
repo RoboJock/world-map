@@ -5,38 +5,34 @@ export type Headline = {
   language: string;
 };
 
-type GdeltArticle = {
+type UrgentStory = {
   title?: string;
-  url?: string;
-  domain?: string;
-  language?: string;
+  source?: { name?: string; url?: string };
 };
 
 export async function fetchHeadlines(countryCode: string): Promise<Headline[]> {
-  const url = new URL("https://api.gdeltproject.org/api/v2/doc/doc");
-  url.searchParams.set("query", `sourcecountry:${countryCode}`);
-  url.searchParams.set("mode", "artlist");
-  url.searchParams.set("maxrecords", "15");
-  url.searchParams.set("format", "json");
-  url.searchParams.set("timespan", "7d");
+  const code = countryCode.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return [];
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(25000) });
+  const url = new URL(`https://urgent.news/api/geo/${code}.json`);
+  url.searchParams.set("limit", "15");
+
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (response.status === 404) return [];
   if (!response.ok) {
     throw new Error("Headline request failed");
   }
-  const text = await response.text();
-  if (!text.trim().startsWith("{")) {
-    throw new Error("Headline request was refused");
-  }
-  const body = JSON.parse(text) as { articles?: GdeltArticle[] | null };
-  if (!Array.isArray(body.articles)) return [];
 
-  return body.articles
-    .map((article) => ({
-      title: article.title?.trim() ?? "",
-      url: article.url?.trim() ?? "",
-      domain: article.domain?.trim() ?? "",
-      language: article.language?.trim() || "English",
+  const body = (await response.json()) as { stories?: UrgentStory[] | null };
+  if (!Array.isArray(body.stories)) return [];
+
+  return body.stories
+    .map((story) => ({
+      title: story.title?.trim() ?? "",
+      url: story.source?.url?.trim() ?? "",
+      domain: story.source?.name?.trim() ?? "",
+      // urgent.news returns the headline in English, including translated titles.
+      language: "English",
     }))
-    .filter((article) => article.title && article.url.startsWith("https://"));
+    .filter((story) => story.title && story.url.startsWith("https://"));
 }

@@ -4,6 +4,7 @@ import type { Coordinates } from "@vnedyalk0v/react19-simple-maps";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Topology } from "topojson-specification";
+import InfoButton from "@/components/InfoButton";
 import MapCanvas from "@/components/MapCanvas";
 import PlacePanel from "@/components/PlacePanel";
 import { fetchHeadlines, type Headline } from "@/lib/news";
@@ -12,7 +13,6 @@ import { fetchWeather, type Weather } from "@/lib/weather";
 type CountryMeta = {
   iso2: string;
   name: string;
-  gdelt: string;
 };
 
 type Load<T> = { status: "idle" | "loading" | "empty" | "error" } | { status: "ready"; data: T };
@@ -21,7 +21,6 @@ type CountrySelection = {
   id: string;
   name: string;
   iso2: string;
-  gdelt: string;
 };
 
 type Point = { latitude: number; longitude: number };
@@ -63,6 +62,8 @@ export default function WorldApp() {
   const [stateWeather, setStateWeather] = useState<Load<Weather>>({ status: "idle" });
   const [headlines, setHeadlines] = useState<Load<Headline[]>>({ status: "idle" });
   const [language, setLanguage] = useState("English");
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [unit, setUnit] = useState<"C" | "F">("C");
   const countryWeatherToken = useRef(0);
   const stateWeatherToken = useRef(0);
   const newsToken = useRef(0);
@@ -183,15 +184,15 @@ export default function WorldApp() {
       id,
       name: record?.name || featureName(feature, "Country"),
       iso2: record?.iso2 ?? "",
-      gdelt: record?.gdelt || record?.iso2 || "",
     };
     stateWeatherToken.current += 1;
     setCountry(nextCountry);
     setStateName(null);
     setStateWeather({ status: "idle" });
     setLanguage("English");
+    setDetailsOpen(true);
     requestWeather(pointFrom(centroid), "country");
-    loadHeadlines(nextCountry.gdelt);
+    loadHeadlines(nextCountry.iso2);
     loadStates(nextCountry.iso2);
   }
 
@@ -210,18 +211,7 @@ export default function WorldApp() {
   }
 
   function onClose() {
-    boundaryToken.current += 1;
-    stateWeatherToken.current += 1;
-    countryWeatherToken.current += 1;
-    newsToken.current += 1;
-    setCountry(null);
-    setStateName(null);
-    setStates(null);
-    setStateWeather({ status: "idle" });
-    setCountryWeather({ status: "idle" });
-    setHeadlines({ status: "idle" });
-    setStatesStatus("hidden");
-    setLanguage("English");
+    setDetailsOpen(false);
   }
 
   const shownWeather = stateName ? stateWeather : countryWeather;
@@ -241,7 +231,12 @@ export default function WorldApp() {
           onState={onState}
         />
       )}
-      {country ? (
+      {country && !detailsOpen ? (
+        <button type="button" className="details-button" onClick={() => setDetailsOpen(true)}>
+          {stateName ? `${stateName}, ${country.name}` : country.name}
+        </button>
+      ) : null}
+      {country && detailsOpen ? (
         <PlacePanel
           countryName={country.name}
           stateName={stateName}
@@ -250,15 +245,15 @@ export default function WorldApp() {
           onWorld={onWorld}
           onClose={onClose}
           weather={shownWeather}
+          unit={unit}
+          onToggleUnit={() => setUnit((current) => (current === "C" ? "F" : "C"))}
           headlines={headlines}
           language={activeLanguage}
           languages={languages}
           onLanguage={setLanguage}
         />
       ) : null}
-      <footer className="site-footer">
-        <p>Headlines can be several hours old. Country and state shapes are from Natural Earth, simplified for the web.</p>
-      </footer>
+      <InfoButton />
     </div>
   );
 }
