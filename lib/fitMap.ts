@@ -28,6 +28,25 @@ export function featuresForFit(collection: FeatureCollection): Feature<Geometry>
   return clustered.length >= 2 ? clustered : collection.features;
 }
 
+export function fitWorld(width: number, height: number): { scale: number; center: Coordinates } | null {
+  return fitMercator(
+    {
+      type: "Polygon",
+      coordinates: [
+        [
+          [-180, -56],
+          [180, -56],
+          [180, 72],
+          [-180, 72],
+          [-180, -56],
+        ],
+      ],
+    },
+    width,
+    height,
+  );
+}
+
 export function fitMercator(
   geography: GeoPermissibleObjects,
   width: number,

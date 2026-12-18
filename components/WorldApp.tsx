@@ -209,42 +209,55 @@ export default function WorldApp() {
     setStatesStatus("hidden");
   }
 
+  function onClose() {
+    boundaryToken.current += 1;
+    stateWeatherToken.current += 1;
+    countryWeatherToken.current += 1;
+    newsToken.current += 1;
+    setCountry(null);
+    setStateName(null);
+    setStates(null);
+    setStateWeather({ status: "idle" });
+    setCountryWeather({ status: "idle" });
+    setHeadlines({ status: "idle" });
+    setStatesStatus("hidden");
+    setLanguage("English");
+  }
+
   const shownWeather = stateName ? stateWeather : countryWeather;
 
   return (
     <div className="app">
-      <header className="banner">
-        <h1>World map</h1>
-        <p>Click a country. Headlines can be several hours old.</p>
-      </header>
       {mapReady === "error" ? (
         <p className="status">The map did not load.</p>
       ) : (
-        <div className="layout">
-          <MapCanvas
-            world={world}
-            states={states}
-            selectedCountryId={country?.id ?? null}
-            selectedStateName={stateName}
-            onCountry={onCountry}
-            onState={onState}
-          />
-          <PlacePanel
-            countryName={country?.name ?? null}
-            stateName={stateName}
-            showWorld={statesStatus === "ready" || statesStatus === "loading"}
-            statesStatus={country ? statesStatus : "hidden"}
-            onWorld={onWorld}
-            weather={country ? shownWeather : { status: "idle" }}
-            headlines={country ? headlines : { status: "idle" }}
-            language={activeLanguage}
-            languages={languages}
-            onLanguage={setLanguage}
-          />
-        </div>
+        <MapCanvas
+          world={world}
+          states={states}
+          selectedCountryId={country?.id ?? null}
+          selectedStateName={stateName}
+          showPrompt={!country}
+          onCountry={onCountry}
+          onState={onState}
+        />
       )}
+      {country ? (
+        <PlacePanel
+          countryName={country.name}
+          stateName={stateName}
+          showWorld={statesStatus === "ready" || statesStatus === "loading"}
+          statesStatus={statesStatus}
+          onWorld={onWorld}
+          onClose={onClose}
+          weather={shownWeather}
+          headlines={headlines}
+          language={activeLanguage}
+          languages={languages}
+          onLanguage={setLanguage}
+        />
+      ) : null}
       <footer className="site-footer">
-        <p>Country and state shapes are from Natural Earth, simplified for the web.</p>
+        <p>Headlines can be several hours old. Country and state shapes are from Natural Earth, simplified for the web.</p>
       </footer>
     </div>
   );

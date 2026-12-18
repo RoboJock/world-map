@@ -4,25 +4,38 @@ import {
   ComposableMap,
   Geographies,
   Geography,
+  Graticule,
+  ZoomableGroup,
   createCoordinates,
+  createGraticuleStep,
+  createTranslateExtent,
   getGeographyCentroid,
   type Coordinates,
 } from "@vnedyalk0v/react19-simple-maps";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { Topology } from "topojson-specification";
-import { featuresForFit, fitMercator } from "@/lib/fitMap";
-
-export const MAP_WIDTH = 800;
-export const MAP_HEIGHT = 420;
+import { featuresForFit, fitMercator, fitWorld } from "@/lib/fitMap";
 
 type MapCanvasProps = {
   world: Topology | null;
   states: FeatureCollection | null;
   selectedCountryId: string | null;
   selectedStateName: string | null;
+  showPrompt: boolean;
   onCountry: (feature: Feature<Geometry>, point: Coordinates | null) => void;
   onState: (feature: Feature<Geometry>, point: Coordinates | null) => void;
+};
+
+type HoverLabel = {
+  name: string;
+  x: number;
+  y: number;
+};
+
+type MapSize = {
+  width: number;
+  height: number;
 };
 
 function featureName(feature: Feature<Geometry>): string {
@@ -35,75 +48,172 @@ export default function MapCanvas({
   states,
   selectedCountryId,
   selectedStateName,
+  showPrompt,
   onCountry,
   onState,
 }: MapCanvasProps) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const pointerRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const [hover, setHover] = useState<HoverLabel | null>(null);
+  const [opened, setOpened] = useState(false);
+  const [readyToOpen, setReadyToOpen] = useState(true);
+  const [size, setSize] = useState<MapSize>({ width: 0, height: 0 });
+  const blocked = showPrompt && !opened;
+
+  useEffect(() => {
+    if (!showPrompt) {
+      setOpened(false);
+      setReadyToOpen(false);
+      return;
+    }
+    setHover(null);
+  }, [showPrompt]);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const update = () => {
+      const bounds = frame.getBoundingClientRect();
+      const width = Math.max(1, Math.round(bounds.width));
+      const height = Math.max(1, Math.round(bounds.height));
+      setSize((current) => (current.width === width && current.height === height ? current : { width, height }));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
+  function revealMap(event: ReactPointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse" || !readyToOpen) return;
+    setOpened(true);
+  }
+
   const fitted = useMemo(() => {
-    if (!states) return null;
-    return fitMercator(
-      { type: "FeatureCollection", features: featuresForFit(states) },
-      MAP_WIDTH,
-      MAP_HEIGHT,
-    );
-  }, [states]);
+    if (size.width < 2 || size.height < 2) return null;
+    if (states) {
+      return fitMercator(
+        { type: "FeatureCollection", features: featuresForFit(states) },
+        size.width,
+        size.height,
+      );
+    }
+    return fitWorld(size.width, size.height);
+  }, [states, size]);
   const showingStates = Boolean(states && fitted);
   const geography = showingStates ? states : world;
-  const projection = showingStates ? "geoMercator" : "geoEqualEarth";
-  const projectionConfig = fitted
-    ? { scale: fitted.scale, center: fitted.center }
-    : { scale: 155, center: createCoordinates(10, 0) };
+  const viewKey = showingStates ? `states-${selectedCountryId ?? "country"}` : "world";
+
+  function trackHover(name: string, event: MouseEvent) {
+    const bounds = frameRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const x = Math.min(Math.max(event.clientX - bounds.left + 14, 12), bounds.width - 16);
+    const y = Math.min(Math.max(event.clientY - bounds.top - 36, 8), bounds.height - 36);
+    setHover({ name, x, y });
+  }
+
+  function rememberPointer(event: ReactPointerEvent<HTMLDivElement>) {
+    pointerRef.current = { x: event.clientX, y: event.clientY, moved: false };
+  }
+
+  function trackPointer(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = pointerRef.current;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (dx * dx + dy * dy > 16) start.moved = true;
+  }
 
   return (
-    <div className="map-frame">
-      {geography ? (
+    <div
+      className="map-frame"
+      ref={frameRef}
+      onPointerDown={rememberPointer}
+      onPointerMove={trackPointer}
+    >
+      {geography && fitted ? (
         <ComposableMap
-          width={MAP_WIDTH}
-          height={MAP_HEIGHT}
-          projection={projection}
-          projectionConfig={projectionConfig}
+          width={size.width}
+          height={size.height}
+          projection="geoMercator"
+          projectionConfig={{ scale: fitted.scale, center: fitted.center }}
           aria-label={showingStates ? "State and province map" : "World map"}
         >
-          <Geographies geography={geography}>
-            {({ geographies }) =>
-              geographies.map((geo) => {
-                const name = featureName(geo);
-                const selected = showingStates
-                  ? name === selectedStateName
-                  : String(geo.id ?? "") === selectedCountryId;
-                const choose = (point: Coordinates | null | undefined) => {
-                  const next = point ?? getGeographyCentroid(geo);
-                  if (showingStates) onState(geo, next);
-                  else onCountry(geo, next);
-                };
-                return (
-                  <Geography
-                    key={geo.rsmKey}
-                    geography={geo}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={name}
-                    aria-pressed={selected}
-                    className={selected ? "land selected" : "land"}
-                    onClick={(_event, data) => choose(data?.centroid)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter" && event.key !== " ") return;
-                      event.preventDefault();
-                      choose(getGeographyCentroid(geo));
-                    }}
-                    style={{
-                      default: { fill: selected ? "var(--selected)" : "var(--land)" },
-                      hover: { fill: "var(--hover)" },
-                      pressed: { fill: "var(--selected)" },
-                    }}
-                  />
-                );
-              })
-            }
-          </Geographies>
+          <ZoomableGroup
+            key={viewKey}
+            center={fitted.center}
+            zoom={1}
+            minZoom={1}
+            maxZoom={8}
+            translateExtent={createTranslateExtent(
+              createCoordinates(0, 0),
+              createCoordinates(size.width, size.height),
+            )}
+          >
+            <Graticule className="graticule" step={createGraticuleStep(20, 20)} />
+            <Geographies geography={geography}>
+              {({ geographies }) =>
+                geographies.map((geo) => {
+                  const name = featureName(geo);
+                  const selected = showingStates
+                    ? name === selectedStateName
+                    : String(geo.id ?? "") === selectedCountryId;
+                  const choose = (point: Coordinates | null | undefined, fromPointer = true) => {
+                    if (fromPointer && pointerRef.current?.moved) return;
+                    const next = point ?? getGeographyCentroid(geo);
+                    if (showingStates) onState(geo, next);
+                    else onCountry(geo, next);
+                  };
+                  return (
+                    <Geography
+                      key={geo.rsmKey}
+                      geography={geo}
+                      tabIndex={blocked ? -1 : 0}
+                      role="button"
+                      aria-label={name}
+                      aria-pressed={selected}
+                      className={selected ? "land selected" : "land"}
+                      onClick={(_event, data) => choose(data?.centroid)}
+                      onMouseEnter={(event) => trackHover(name, event)}
+                      onMouseMove={(event) => trackHover(name, event)}
+                      onMouseLeave={() => setHover(null)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" && event.key !== " ") return;
+                        event.preventDefault();
+                        choose(getGeographyCentroid(geo), false);
+                      }}
+                      style={{
+                        default: { fill: selected ? "var(--selected)" : "var(--land)" },
+                        hover: { fill: "var(--hover)" },
+                        pressed: { fill: "var(--selected)" },
+                      }}
+                    />
+                  );
+                })
+              }
+            </Geographies>
+          </ZoomableGroup>
         </ComposableMap>
       ) : (
-        <p className="status">Loading map…</p>
+        <p className="status map-status">Loading map…</p>
       )}
+      {hover ? (
+        <p className="hover-label" style={{ left: hover.x, top: hover.y }}>
+          {hover.name}
+        </p>
+      ) : null}
+      {blocked && geography ? (
+        <div
+          className="map-veil"
+          onPointerEnter={revealMap}
+          onPointerLeave={() => setReadyToOpen(true)}
+          onClick={() => setOpened(true)}
+        >
+          <button type="button" className="map-veil-button" onClick={() => setOpened(true)}>
+            Click a country.
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -11,6 +11,7 @@ type PlacePanelProps = {
   showWorld: boolean;
   statesStatus: "hidden" | "loading" | "ready" | "missing" | "error";
   onWorld: () => void;
+  onClose: () => void;
   weather: Load<Weather>;
   headlines: Load<Headline[]>;
   language: string;
@@ -28,6 +29,7 @@ export default function PlacePanel({
   showWorld,
   statesStatus,
   onWorld,
+  onClose,
   weather,
   headlines,
   language,
@@ -48,11 +50,18 @@ export default function PlacePanel({
         <>
           <div className="panel-heading">
             <h2>{placeLabel}</h2>
-            {showWorld ? (
-              <button type="button" className="world-button" onClick={onWorld}>
-                World
+            <div className="panel-actions">
+              {showWorld ? (
+                <button type="button" className="world-button" onClick={onWorld}>
+                  World
+                </button>
+              ) : null}
+              <button type="button" className="close-button" onClick={onClose} aria-label="Close">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4 4 L12 12 M12 4 L4 12" />
+                </svg>
               </button>
-            ) : null}
+            </div>
           </div>
 
           {statesStatus === "loading" ? <p className="status">Loading states…</p> : null}
