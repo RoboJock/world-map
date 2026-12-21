@@ -3,15 +3,35 @@
 import type { Coordinates } from "@vnedyalk0v/react19-simple-maps";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
 import AddressSearch from "@/components/AddressSearch";
+import GuessPanel from "@/components/GuessPanel";
 import GuideCard from "@/components/GuideCard";
 import InfoButton from "@/components/InfoButton";
 import MapCanvas, { type MapCamera, type MapFocus } from "@/components/MapCanvas";
+import type { PlaceHighlightTarget } from "@/components/PlaceHighlight";
 import PlacePanel from "@/components/PlacePanel";
 import { globePath } from "@/components/globeIcon";
 import type { AddressHit } from "@/lib/geocode";
+import {
+  continentChoices,
+  countryChoices,
+  guessMatches,
+  kindLabel,
+  loadGuessData,
+  namedStates,
+  pickItem,
+  placeTargets,
+  stateCountries,
+  stateTarget,
+  type GuessChoice,
+  type GuessData,
+  type GuessFilters,
+  type GuessTarget,
+} from "@/lib/guessPlace";
 import { fetchHeadlines, type Headline } from "@/lib/news";
+import { fetchTimeZone } from "@/lib/timeZone";
 import { fetchWeather, type Weather } from "@/lib/weather";
 
 const welcomeKey = "world-map-hide-welcome";
@@ -38,6 +58,7 @@ type ViewSnapshot = {
   states: FeatureCollection | null;
   statesStatus: "hidden" | "loading" | "ready" | "missing" | "error";
   weather: Load<Weather>;
+  timeZone: Load<string>;
   headlines: Load<Headline[]>;
   language: string;
   camera: MapCamera | null;
@@ -71,6 +92,7 @@ export default function WorldApp() {
   const [world, setWorld] = useState<Topology | null>(null);
   const [meta, setMeta] = useState<Record<string, CountryMeta>>({});
   const [terrain, setTerrain] = useState(false);
+  const [dayNight, setDayNight] = useState(false);
   const [camera, setCamera] = useState<MapCamera | null>(null);
   const [mapZoomed, setMapZoomed] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
@@ -81,10 +103,9 @@ export default function WorldApp() {
   const [address, setAddress] = useState<AddressHit | null>(null);
   const [stateName, setStateName] = useState<string | null>(null);
   const [states, setStates] = useState<FeatureCollection | null>(null);
-  const [stateCache, setStateCache] = useState<Record<string, FeatureCollection>>({});
-  const [visibleIsos, setVisibleIsos] = useState<string[]>([]);
   const [statesStatus, setStatesStatus] = useState<"hidden" | "loading" | "ready" | "missing" | "error">("hidden");
   const [stateWeather, setStateWeather] = useState<Load<Weather>>({ status: "idle" });
+  const [placeTime, setPlaceTime] = useState<Load<string>>({ status: "idle" });
   const [headlines, setHeadlines] = useState<Load<Headline[]>>({ status: "idle" });
   const [language, setLanguage] = useState("English");
   const [unit, setUnit] = useState<"C" | "F">("C");
@@ -93,13 +114,25 @@ export default function WorldApp() {
   const [welcomeKnown, setWelcomeKnown] = useState(false);
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [guessing, setGuessing] = useState(false);
+  const [guessSetup, setGuessSetup] = useState(false);
+  const [guessKind, setGuessKind] = useState<GuessChoice>("any");
+  const [guessContinent, setGuessContinent] = useState("");
+  const [guessIso, setGuessIso] = useState("");
+  const [guessData, setGuessData] = useState<GuessData | null>(null);
+  const [guessTarget, setGuessTarget] = useState<GuessTarget | null>(null);
+  const [guessText, setGuessText] = useState("");
+  const [guessesLeft, setGuessesLeft] = useState(3);
+  const [guessMessage, setGuessMessage] = useState("");
+  const [guessOver, setGuessOver] = useState(false);
+  const guessToken = useRef(0);
   const [history, setHistory] = useState<ViewSnapshot[]>([]);
   const stateWeatherToken = useRef(0);
+  const timeToken = useRef(0);
   const newsToken = useRef(0);
   const boundaryToken = useRef(0);
   const stateCacheRef = useRef<Record<string, FeatureCollection>>({});
   const stateLoads = useRef(new Map<string, Promise<FeatureCollection | null>>());
-  const stateFlush = useRef(0);
   const stateIndexRef = useRef(stateIndex);
   stateIndexRef.current = stateIndex;
 
@@ -171,6 +204,23 @@ export default function WorldApp() {
       });
   }
 
+  function requestTimeZone(point: Point | null) {
+    const token = timeToken.current + 1;
+    timeToken.current = token;
+    if (!point) {
+      setPlaceTime({ status: "error" });
+      return;
+    }
+    setPlaceTime({ status: "loading" });
+    fetchTimeZone(point.latitude, point.longitude)
+      .then((data) => {
+        if (timeToken.current === token) setPlaceTime({ status: "ready", data });
+      })
+      .catch(() => {
+        if (timeToken.current === token) setPlaceTime({ status: "error" });
+      });
+  }
+
   function loadHeadlines(code: string) {
     const token = newsToken.current + 1;
     newsToken.current = token;
@@ -218,10 +268,6 @@ export default function WorldApp() {
 
   function rememberStates(iso2: string, collection: FeatureCollection) {
     stateCacheRef.current = { ...stateCacheRef.current, [iso2]: collection };
-    window.clearTimeout(stateFlush.current);
-    stateFlush.current = window.setTimeout(() => {
-      setStateCache(stateCacheRef.current);
-    }, 40);
   }
 
   function fetchStates(iso2: string): Promise<FeatureCollection | null> {
@@ -282,26 +328,6 @@ export default function WorldApp() {
       });
   }
 
-  const ensureVisibleStates = useCallback((isos: string[]) => {
-    setVisibleIsos(isos);
-    for (const iso of isos) void fetchStates(iso).catch(() => null);
-  }, [countryIdByIso]);
-
-  useEffect(() => {
-    if (visibleIsos.length === 0) return;
-    for (const iso of visibleIsos) void fetchStates(iso).catch(() => null);
-  }, [stateIndex, visibleIsos, countryIdByIso]);
-
-  const mapStates = useMemo(() => {
-    const selectedIso = country?.iso2 ?? "";
-    const features = [
-      ...(states?.features ?? []),
-      ...visibleIsos.flatMap((iso) => (iso === selectedIso ? [] : (stateCache[iso]?.features ?? []))),
-    ];
-    if (features.length === 0) return null;
-    return { type: "FeatureCollection" as const, features };
-  }, [country?.iso2, stateCache, states, visibleIsos]);
-
   const rememberCamera = useCallback((next: MapCamera) => {
     setCamera(next);
     setMapZoomed(next.zoom > 1.05);
@@ -331,6 +357,7 @@ export default function WorldApp() {
         states,
         statesStatus,
         weather: stateWeather,
+        timeZone: placeTime,
         headlines,
         language,
         camera,
@@ -341,6 +368,7 @@ export default function WorldApp() {
   function restoreView(view: ViewSnapshot) {
     boundaryToken.current += 1;
     stateWeatherToken.current += 1;
+    timeToken.current += 1;
     newsToken.current += 1;
     setCountry(view.country);
     setAddress(view.address);
@@ -348,6 +376,7 @@ export default function WorldApp() {
     setStates(view.states);
     setStatesStatus(view.statesStatus);
     setStateWeather(view.weather);
+    setPlaceTime(view.timeZone);
     setHeadlines(view.headlines);
     setLanguage(view.language);
     if (view.camera) requestFocus({ kind: "restore", camera: view.camera, token: focusTokenNext() });
@@ -376,10 +405,10 @@ export default function WorldApp() {
     setStateName(null);
     setStateWeather({ status: "idle" });
     setLanguage("English");
+    requestTimeZone(pointFrom(centroid));
     loadHeadlines(nextCountry.iso2);
     loadStates(nextCountry.iso2);
     requestFocus({ kind: "country", feature, token: focusTokenNext() });
-    void centroid;
   }
 
   function onState(feature: Feature<Geometry>, centroid: Coordinates | null) {
@@ -401,33 +430,210 @@ export default function WorldApp() {
     setAddress(null);
     setStateName(featureName(feature, "State"));
     requestWeather(pointFrom(centroid));
+    requestTimeZone(pointFrom(centroid));
     requestFocus({ kind: "state", feature, token: focusTokenNext() });
+  }
+
+  function countryFeature(id: string): Feature<Geometry> | null {
+    if (!world || !id) return null;
+    const object = world.objects.countries;
+    if (!object) return null;
+    const collection = feature(world, object) as FeatureCollection;
+    return collection.features.find((item) => String(item.id ?? "") === id) ?? null;
+  }
+
+  function countryFeatures(): Feature<Geometry>[] {
+    if (!world) return [];
+    const object = world.objects.countries;
+    if (!object) return [];
+    return (feature(world, object) as FeatureCollection).features;
+  }
+
+  function guessFilters(): GuessFilters {
+    return {
+      kind: guessKind,
+      continent: guessContinent,
+      iso2: guessKind === "country" ? "" : guessIso,
+    };
+  }
+
+  async function startGuessRound() {
+    const token = guessToken.current + 1;
+    guessToken.current = token;
+    setGuessSetup(false);
+    setGuessText("");
+    setGuessesLeft(3);
+    setGuessMessage("");
+    setGuessOver(false);
+    setGuessTarget(null);
+    setAddress(null);
+    setCountry(null);
+    setStateName(null);
+    setStateWeather({ status: "idle" });
+    setPlaceTime({ status: "idle" });
+    setHeadlines({ status: "idle" });
+
+    const filters = guessFilters();
+    let data = guessData;
+    try {
+      data = data ?? (await loadGuessData());
+      if (guessToken.current !== token) return;
+      setGuessData(data);
+    } catch {
+      if (guessToken.current !== token) return;
+      setGuessSetup(true);
+      setGuessMessage("Guessing is not available right now.");
+      return;
+    }
+
+    const wantState = filters.kind === "state" || (filters.kind === "any" && Math.random() < 0.35);
+    if (wantState) {
+      const isos = stateCountries(data, filters, stateIndexRef.current);
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const iso2 = pickItem(isos);
+        if (!iso2) break;
+        try {
+          const collection = await fetchStates(iso2);
+          if (guessToken.current !== token || !collection) continue;
+          const choice = pickItem(namedStates(collection));
+          const continent =
+            data.continents[Object.entries(data.meta).find(([, record]) => record.iso2 === iso2)?.[0] ?? ""] || "";
+          const target = choice ? stateTarget(choice, iso2, continent) : null;
+          if (!target) continue;
+          setStates(collection);
+          setStatesStatus("ready");
+          setGuessTarget(target);
+          if (target.feature) requestFocus({ kind: "state", feature: target.feature, token: focusTokenNext() });
+          return;
+        } catch {
+          // Try another country if this state map does not load.
+        }
+      }
+      if (filters.kind === "state") {
+        setGuessSetup(true);
+        setGuessMessage("No places match those choices.");
+        return;
+      }
+    }
+
+    const target = pickItem(placeTargets(data, filters));
+    if (guessToken.current !== token) return;
+    if (!target) {
+      setGuessSetup(true);
+      setGuessMessage("No places match those choices.");
+      return;
+    }
+    setStates(null);
+    setStatesStatus("hidden");
+    setGuessTarget(target);
+    if (target.kind === "country" && target.feature) {
+      requestFocus({ kind: "country", feature: target.feature, token: focusTokenNext() });
+      return;
+    }
+    requestFocus({ kind: "point", longitude: target.longitude, latitude: target.latitude, token: focusTokenNext() });
+  }
+
+  function startGuess() {
+    setGuessing(true);
+    setGuessSetup(true);
+    setGuessTarget(null);
+    setGuessMessage("");
+    setGuessOver(false);
+    setHistory([]);
+    setAddress(null);
+    setCountry(null);
+    setStateName(null);
+    setStates(null);
+    setPlaceTime({ status: "idle" });
+    requestFocus({ kind: "world", token: focusTokenNext() });
+    void loadGuessData()
+      .then((data) => setGuessData(data))
+      .catch(() => setGuessMessage("Guessing is not available right now."));
+  }
+
+  function changeGuessFilters() {
+    guessToken.current += 1;
+    setGuessSetup(true);
+    setGuessTarget(null);
+    setGuessText("");
+    setGuessMessage("");
+    setGuessOver(false);
+    setStates(null);
+    requestFocus({ kind: "world", token: focusTokenNext() });
+  }
+
+  function submitGuess() {
+    if (!guessTarget || guessOver) return;
+    const text = guessText.trim();
+    if (!text) return;
+    if (guessMatches(text, guessTarget)) {
+      setGuessOver(true);
+      setGuessMessage(`Yes, that's ${guessTarget.name}.`);
+      return;
+    }
+    const left = guessesLeft - 1;
+    setGuessesLeft(left);
+    setGuessText("");
+    if (left <= 0) {
+      setGuessOver(true);
+      setGuessMessage(`It was ${guessTarget.name}.`);
+      return;
+    }
+    setGuessMessage(`Not quite. ${left} ${left === 1 ? "guess" : "guesses"} left.`);
+  }
+
+  function exitGuess() {
+    guessToken.current += 1;
+    setGuessing(false);
+    setGuessSetup(false);
+    setGuessTarget(null);
+    setGuessText("");
+    setGuessMessage("");
+    setGuessOver(false);
+    setGuessesLeft(3);
+    setCountry(null);
+    setAddress(null);
+    setStateName(null);
+    setStates(null);
+    setStatesStatus("hidden");
+    setStateWeather({ status: "idle" });
+    setPlaceTime({ status: "idle" });
+    setHeadlines({ status: "idle" });
+    requestFocus({ kind: "world", token: focusTokenNext() });
   }
 
   function onAddress(hit: AddressHit) {
     rememberView();
     stateWeatherToken.current += 1;
-    const match = Object.entries(meta).find(([, record]) => record.iso2 === hit.iso2);
+    const countryId = hit.kind === "country" ? hit.id.replace("random:country:", "") : "";
+    const match = countryId
+      ? ([countryId, meta[countryId]] as const)
+      : Object.entries(meta).find(([, record]) => record.iso2 === hit.iso2);
     setAddress(hit);
     setCountry({ id: match?.[0] ?? "", name: hit.country || hit.label, iso2: hit.iso2 });
     setStateName(null);
     setLanguage("English");
     requestWeather({ latitude: hit.latitude, longitude: hit.longitude });
+    requestTimeZone({ latitude: hit.latitude, longitude: hit.longitude });
     loadHeadlines(hit.iso2);
     loadStates(hit.iso2);
-    requestFocus({ kind: "point", longitude: hit.longitude, latitude: hit.latitude, token: focusTokenNext() });
+    const shape = hit.kind === "country" ? countryFeature(countryId) : null;
+    if (shape) requestFocus({ kind: "country", feature: shape, token: focusTokenNext() });
+    else requestFocus({ kind: "point", longitude: hit.longitude, latitude: hit.latitude, token: focusTokenNext() });
   }
 
   function onWorld() {
     rememberView();
     boundaryToken.current += 1;
     stateWeatherToken.current += 1;
+    timeToken.current += 1;
     newsToken.current += 1;
     setAddress(null);
     setCountry(null);
     setStates(null);
     setStateName(null);
     setStateWeather({ status: "idle" });
+    setPlaceTime({ status: "idle" });
     setHeadlines({ status: "idle" });
     setStatesStatus("hidden");
     requestFocus({ kind: "world", token: focusTokenNext() });
@@ -449,6 +655,19 @@ export default function WorldApp() {
   const welcomeOpen = welcomeKnown && !country && !savedSkip && !welcomeDismissed;
   const showGuide = welcomeOpen || guideOpen;
   const awayFromWorld = Boolean(country || mapZoomed);
+  const highlight: PlaceHighlightTarget | null = (() => {
+    if (guessing && guessTarget?.kind === "lake") return { kind: "lake", name: guessTarget.name };
+    if (guessing && guessTarget) {
+      return { kind: "mountain", latitude: guessTarget.latitude, longitude: guessTarget.longitude };
+    }
+    if (!address?.kind) return null;
+    if (address.kind === "country") {
+      const shape = countryFeature(address.id.replace("random:country:", ""));
+      return shape ? { kind: "country", feature: shape } : null;
+    }
+    if (address.kind === "lake") return { kind: "lake", name: address.label };
+    return { kind: "mountain", latitude: address.latitude, longitude: address.longitude };
+  })();
 
   return (
     <div className="app">
@@ -457,35 +676,82 @@ export default function WorldApp() {
       ) : (
         <MapCanvas
           world={world}
-          states={mapStates}
+          states={states}
           countryStates={states}
           countryIsos={countryIsos}
-          selectedCountryId={country?.id ?? null}
-          selectedCountryIso={country?.iso2 ?? null}
-          selectedStateName={stateName}
+          selectedCountryId={guessing ? null : (country?.id ?? null)}
+          selectedCountryIso={guessing ? (guessTarget?.iso2 ?? null) : (country?.iso2 ?? null)}
+          selectedStateName={guessing ? null : stateName}
+          highlight={highlight}
+          hideNames={guessing}
           terrain={terrain}
-          blocked={showGuide}
+          dayNight={dayNight}
+          blocked={showGuide || guessing}
           camera={camera}
           focus={focus}
           onCamera={rememberCamera}
           onZoom={rememberZoom}
-          onVisibleCountries={ensureVisibleStates}
           onCountry={onCountry}
           onState={onState}
         />
       )}
-      {showGuide ? null : <AddressSearch shifted={Boolean(country)} onSelect={onAddress} />}
-      {showGuide ? null : (
-        <button
-          type="button"
-          className={terrain ? "terrain-toggle on" : "terrain-toggle"}
-          aria-pressed={terrain}
-          onClick={() => setTerrain((current) => !current)}
-        >
-          Terrain
-        </button>
+      {showGuide || guessing ? null : <AddressSearch shifted={Boolean(country)} onSelect={onAddress} />}
+      {showGuide || !guessing ? null : (
+        <GuessPanel
+          setup={guessSetup}
+          kind={guessKind}
+          continent={guessContinent}
+          iso2={guessKind === "country" ? "" : guessIso}
+          continents={guessData ? continentChoices(guessData) : []}
+          countries={guessData ? countryChoices(guessData, guessContinent) : []}
+          value={guessText}
+          guessesLeft={guessesLeft}
+          message={guessMessage}
+          over={guessOver}
+          prompt={guessTarget ? `Type the ${kindLabel(guessTarget.kind)} name` : "Type the place name"}
+          onKind={(kind) => {
+            setGuessKind(kind);
+            if (kind === "country") setGuessIso("");
+          }}
+          onContinent={(continent) => {
+            setGuessContinent(continent);
+            setGuessIso("");
+          }}
+          onCountry={setGuessIso}
+          onStart={() => void startGuessRound()}
+          onChangeFilters={changeGuessFilters}
+          onChange={setGuessText}
+          onGuess={submitGuess}
+          onAgain={() => void startGuessRound()}
+          onExit={exitGuess}
+        />
       )}
-      {!showGuide && (history.length > 0 || awayFromWorld) ? (
+      {showGuide ? null : (
+        <div className="map-toggles">
+          {guessing ? null : (
+            <button type="button" className="terrain-toggle" onClick={startGuess}>
+              Guess the place
+            </button>
+          )}
+          <button
+            type="button"
+            className={dayNight ? "terrain-toggle on" : "terrain-toggle"}
+            aria-pressed={dayNight}
+            onClick={() => setDayNight((current) => !current)}
+          >
+            Day / night
+          </button>
+          <button
+            type="button"
+            className={terrain ? "terrain-toggle on" : "terrain-toggle"}
+            aria-pressed={terrain}
+            onClick={() => setTerrain((current) => !current)}
+          >
+            Terrain
+          </button>
+        </div>
+      )}
+      {!showGuide && !guessing && (history.length > 0 || awayFromWorld) ? (
         <div className="map-nav">
           {history.length > 0 ? (
             <button type="button" className="world-button back-button" onClick={onBack} aria-label="Go back">
@@ -505,7 +771,7 @@ export default function WorldApp() {
           ) : null}
         </div>
       ) : null}
-      {country ? (
+      {country && !guessing ? (
         <PlacePanel
           countryName={address ? address.country || address.label : country.name}
           countryIso2={country.iso2}
@@ -517,6 +783,7 @@ export default function WorldApp() {
           statesStatus={statesStatus}
           onWorld={onWorld}
           weather={shownWeather}
+          timeZone={placeTime}
           unit={unit}
           onToggleUnit={() => setUnit((current) => (current === "C" ? "F" : "C"))}
           headlines={headlines}

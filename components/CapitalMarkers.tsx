@@ -18,9 +18,15 @@ type CapitalMarkersProps = {
   countryIso: string | null;
   continentIsos: Set<string> | null;
   selectedState: Feature<Geometry> | null;
+  showRegionCapitals?: boolean;
 };
 
-export default function CapitalMarkers({ countryIso, continentIsos, selectedState }: CapitalMarkersProps) {
+export default function CapitalMarkers({
+  countryIso,
+  continentIsos,
+  selectedState,
+  showRegionCapitals = false,
+}: CapitalMarkersProps) {
   const { projection, width, height } = useMapContext();
   const { live, settled } = useSettledZoom();
   const { x, y, k } = settled;
@@ -46,7 +52,8 @@ export default function CapitalMarkers({ countryIso, continentIsos, selectedStat
       if (countryIso) {
         if (capital.iso2 !== countryIso) return false;
         if (capital.kind === "country") return true;
-        return Boolean(selectedState && geoContains(selectedState, [capital.longitude, capital.latitude]));
+        if (selectedState) return geoContains(selectedState, [capital.longitude, capital.latitude]);
+        return showRegionCapitals;
       }
       if (continentIsos) return capital.kind === "country" && continentIsos.has(capital.iso2);
       return false;
@@ -69,7 +76,7 @@ export default function CapitalMarkers({ countryIso, continentIsos, selectedStat
       if (!crowded) placed.push({ capital, x: textX, y: screenY });
     }
     return placed.map((item) => item.capital);
-  }, [capitals, continentIsos, countryIso, height, k, projection, selectedState, width, x, y]);
+  }, [capitals, continentIsos, countryIso, height, k, projection, selectedState, showRegionCapitals, width, x, y]);
 
   return (
     <g className="capitals" pointerEvents="none">

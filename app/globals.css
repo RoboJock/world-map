@@ -92,7 +92,7 @@ select {
   background: rgba(10, 22, 34, 0.78);
   color: #f7f4ee;
   border-radius: 999px;
-  padding: 0 44px 0 16px;
+  padding: 0 76px 0 40px;
   box-shadow: 0 8px 22px rgba(8, 12, 16, 0.28);
 }
 
@@ -103,7 +103,6 @@ select {
 .address-search form button {
   position: absolute;
   top: 50%;
-  right: 6px;
   display: grid;
   place-items: center;
   width: 30px;
@@ -118,17 +117,102 @@ select {
   cursor: pointer;
 }
 
+.address-search .locate-button {
+  left: 6px;
+}
+
+.locate-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 6;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(28, 36, 48, 0.92);
+  color: #f7f4ee;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.locate-button:hover .locate-tip,
+.locate-button:focus-visible .locate-tip {
+  opacity: 1;
+}
+
+.address-search .random-button {
+  right: 36px;
+}
+
+.random-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 6;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(28, 36, 48, 0.92);
+  color: #f7f4ee;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.random-button:hover .random-tip,
+.random-button:focus-visible .random-tip {
+  opacity: 1;
+}
+
+.address-search .random-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.address-search .random-button path {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.address-search .random-button circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+.address-search .search-button {
+  right: 6px;
+}
+
+.address-search form button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .address-search form button svg {
   width: 16px;
   height: 16px;
 }
 
-.address-search form button path {
+.address-search form button path,
+.address-search form button circle {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.locate-note {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(10, 22, 34, 0.9);
+  color: #f7f4ee;
+  font-size: 0.85rem;
 }
 
 .address-results {
@@ -182,6 +266,89 @@ select {
   left: 96px;
   width: min(440px, calc(100% - 196px));
   transform: none;
+}
+
+.guess-panel {
+  position: fixed;
+  z-index: 5;
+  top: 16px;
+  left: 50%;
+  width: min(440px, calc(100% - 32px));
+  transform: translateX(-50%);
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  background: rgba(10, 22, 34, 0.92);
+  color: #f7f4ee;
+  box-shadow: 0 14px 32px rgba(8, 12, 16, 0.38);
+}
+
+.guess-title {
+  margin: 0 0 8px;
+  font-weight: 700;
+}
+
+.guess-panel form {
+  display: flex;
+  gap: 8px;
+}
+
+.guess-panel form.guess-filters {
+  display: grid;
+  gap: 8px;
+}
+
+.guess-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.guess-panel select {
+  width: 100%;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  padding: 0 12px;
+  background: rgba(10, 22, 34, 0.78);
+  color: #f7f4ee;
+}
+
+.guess-panel select:disabled {
+  opacity: 0.55;
+}
+
+.guess-panel input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  padding: 0 14px;
+  background: rgba(10, 22, 34, 0.78);
+  color: #f7f4ee;
+}
+
+.guess-panel button {
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(10, 22, 34, 0.78);
+  color: #f7f4ee;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.guess-status {
+  margin: 8px 0 0;
+  color: rgba(247, 244, 238, 0.86);
+}
+
+.guess-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .info-button {
@@ -458,6 +625,38 @@ select {
   vector-effect: non-scaling-stroke;
 }
 
+.place-highlight-fill {
+  fill: color-mix(in srgb, #f0d48a 52%, transparent);
+  stroke: none;
+}
+
+.place-highlight-line {
+  fill: none;
+  stroke: #1c2430;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.place-highlight-lake {
+  fill: color-mix(in srgb, #f0d48a 58%, var(--sea));
+  stroke: #1c2430;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.place-highlight-marker {
+  fill: #f0d48a;
+  stroke: #1c2430;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.place-highlight-marker-dot {
+  fill: #1c2430;
+}
+
 .capital-dot {
   fill: #f7f4ee;
   stroke: #1c2430;
@@ -496,11 +695,16 @@ select {
   pointer-events: none;
 }
 
-.terrain-toggle {
+.map-toggles {
   position: fixed;
   z-index: 5;
   top: 16px;
   right: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.terrain-toggle {
   margin: 0;
   padding: 8px 14px;
   border: 1px solid rgba(255, 255, 255, 0.45);
@@ -510,6 +714,16 @@ select {
   font-weight: 650;
   box-shadow: 0 8px 22px rgba(8, 12, 16, 0.28);
   cursor: pointer;
+}
+
+.night-fill {
+  fill: rgba(6, 12, 24, 0.48);
+}
+
+.night-line {
+  fill: none;
+  stroke: rgba(255, 214, 140, 0.9);
+  stroke-width: 1.4;
 }
 
 .terrain-toggle.on {
@@ -546,10 +760,22 @@ select {
 }
 
 @media (max-width: 799px) {
-  .terrain-toggle {
+  .map-toggles {
     top: auto;
     right: 12px;
+    left: 56px;
     bottom: 16px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .terrain-toggle {
+    padding: 8px 10px;
+  }
+
+  .guess-panel {
+    top: 60px;
+    width: calc(100% - 24px);
   }
 }
 
@@ -595,6 +821,17 @@ select {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
   cursor: pointer;
+}
+
+.land.continent {
+  stroke: none;
+  stroke-width: 0;
+}
+
+.land.continent:hover,
+.land.continent:focus {
+  stroke: var(--border);
+  stroke-width: 1.05;
 }
 
 .land:focus {
@@ -897,6 +1134,26 @@ select {
   opacity: 1;
 }
 
+.place-time {
+  margin-top: 8px;
+}
+
+.place-time p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0;
+}
+
+.place-time span {
+  color: var(--muted);
+}
+
+.place-time strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
 .temperature {
   margin: 8px 0 0;
   font-size: 2rem;
@@ -996,7 +1253,7 @@ select {
 
   .app:has(.panel:not(.collapsed)) .map-nav,
   .app:has(.panel:not(.collapsed)) .address-search,
-  .app:has(.panel:not(.collapsed)) .terrain-toggle,
+  .app:has(.panel:not(.collapsed)) .map-toggles,
   .app:has(.panel:not(.collapsed)) .distant-areas,
   .app:has(.panel:not(.collapsed)) .info-button {
     display: none;

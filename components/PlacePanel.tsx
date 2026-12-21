@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { countryFlagUrl, regionFlagUrl } from "@/lib/flags";
 import type { Headline } from "@/lib/news";
+import { formatClock, formatUtcOffset, formatZoneAbbreviation } from "@/lib/timeZone";
 import type { Weather } from "@/lib/weather";
 import { globePath } from "./globeIcon";
 
@@ -21,6 +22,7 @@ type PlacePanelProps = {
   statesStatus: "hidden" | "loading" | "ready" | "missing" | "error";
   onWorld: () => void;
   weather: Load<Weather>;
+  timeZone: Load<string>;
   unit: TempUnit;
   onToggleUnit: () => void;
   headlines: Load<Headline[]>;
@@ -28,6 +30,30 @@ type PlacePanelProps = {
   languages: string[];
   onLanguage: (language: string) => void;
 };
+
+function PlaceClock({ timeZone }: { timeZone: string }) {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const abbreviation = formatZoneAbbreviation(now, timeZone);
+
+  return (
+    <div className="place-time">
+      <p>
+        <span>{abbreviation ? `Local time ${abbreviation}` : "Local time"}</span>
+        <strong>{formatClock(now, timeZone)}</strong>
+      </p>
+      <p>
+        <span>{formatUtcOffset(now, timeZone)}</span>
+        <strong>{formatClock(now, "UTC")}</strong>
+      </p>
+    </div>
+  );
+}
 
 function formatDegrees(value: number, unit: TempUnit): string {
   const shown = unit === "F" ? (value * 9) / 5 + 32 : value;
@@ -45,6 +71,7 @@ export default function PlacePanel({
   statesStatus,
   onWorld,
   weather,
+  timeZone,
   unit,
   onToggleUnit,
   headlines,
@@ -176,6 +203,15 @@ export default function PlacePanel({
           {statesStatus === "ready" && !stateName ? (
             <p className="note">Click a state or province.</p>
           ) : null}
+
+          <h3>Time</h3>
+          {timeZone.status === "loading" || timeZone.status === "idle" ? (
+            <p className="status">Loading time…</p>
+          ) : null}
+          {timeZone.status === "error" || timeZone.status === "empty" ? (
+            <p className="status">Time is not available right now.</p>
+          ) : null}
+          {timeZone.status === "ready" ? <PlaceClock timeZone={timeZone.data} /> : null}
 
           {showWeather || stateName ? (
             <>
