@@ -33,6 +33,16 @@ function sample(points: Position[], limit: number): Position[] {
   return picked;
 }
 
+function asLngLat(point: Position): [number, number] | null {
+  if (point.length < 2 || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
+  return [point[0], point[1]];
+}
+
+function containsPoint(feature: Feature<Geometry>, point: Position): boolean {
+  const lngLat = asLngLat(point);
+  return lngLat ? geoContains(feature, lngLat) : false;
+}
+
 export function waterTouchesLand(water: Feature<Geometry>, lands: Feature<Geometry>[]): boolean {
   if (lands.length === 0) return false;
   const waterPoints = sample(positions(water.geometry), 80);
@@ -40,9 +50,9 @@ export function waterTouchesLand(water: Feature<Geometry>, lands: Feature<Geomet
   for (const land of lands) {
     if (!land.geometry || !boxesOverlap(water, land)) continue;
     if (Number.isFinite(centroid[0]) && Number.isFinite(centroid[1]) && geoContains(land, centroid)) return true;
-    if (waterPoints.some((point) => geoContains(land, point))) return true;
+    if (waterPoints.some((point) => containsPoint(land, point))) return true;
     const landPoints = sample(positions(land.geometry), 120);
-    if (landPoints.some((point) => geoContains(water, point))) return true;
+    if (landPoints.some((point) => containsPoint(water, point))) return true;
   }
   return false;
 }

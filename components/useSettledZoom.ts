@@ -8,7 +8,7 @@ export function useSettledZoom(delay = 80) {
   const [settled, setSettled] = useState(live);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setSettled({ x: live.x, y: live.y, k: live.k }), delay);
+    const timer = window.setTimeout(() => setSettled(live), delay);
     return () => window.clearTimeout(timer);
   }, [delay, live.k, live.x, live.y]);
 
