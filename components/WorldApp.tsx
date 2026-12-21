@@ -104,6 +104,9 @@ export default function WorldApp() {
   const [address, setAddress] = useState<AddressHit | null>(null);
   const [stateName, setStateName] = useState<string | null>(null);
   const [states, setStates] = useState<FeatureCollection | null>(null);
+  const [stateCache, setStateCache] = useState<Record<string, FeatureCollection>>({});
+  const stateCacheFlush = useRef(0);
+  const [visibleIsos, setVisibleIsos] = useState<string[]>([]);
   const [statesStatus, setStatesStatus] = useState<"hidden" | "loading" | "ready" | "missing" | "error">("hidden");
   const [stateWeather, setStateWeather] = useState<Load<Weather>>({ status: "idle" });
   const [placeTime, setPlaceTime] = useState<Load<string>>({ status: "idle" });
@@ -274,6 +277,11 @@ export default function WorldApp() {
 
   function rememberStates(iso2: string, collection: FeatureCollection) {
     stateCacheRef.current = { ...stateCacheRef.current, [iso2]: collection };
+    if (stateCacheFlush.current) return;
+    stateCacheFlush.current = window.setTimeout(() => {
+      stateCacheFlush.current = 0;
+      setStateCache(stateCacheRef.current);
+    }, 40);
   }
 
   function fetchStates(iso2: string): Promise<FeatureCollection | null> {
@@ -333,6 +341,25 @@ export default function WorldApp() {
         setStatesStatus("error");
       });
   }
+
+  const ensureVisibleStates = useCallback((isos: string[]) => {
+    setVisibleIsos((current) => (current.join(",") === isos.join(",") ? current : isos));
+  }, []);
+
+  useEffect(() => {
+    if (visibleIsos.length === 0) return;
+    for (const iso of visibleIsos) void fetchStates(iso).catch(() => null);
+  }, [stateIndex, visibleIsos]);
+
+  const mapStates = useMemo(() => {
+    const selectedIso = guessing ? (guessTarget?.iso2 ?? "") : (country?.iso2 ?? "");
+    const features = [
+      ...(states?.features ?? []),
+      ...visibleIsos.flatMap((iso) => (iso === selectedIso ? [] : (stateCache[iso]?.features ?? []))),
+    ];
+    if (features.length === 0) return null;
+    return { type: "FeatureCollection" as const, features };
+  }, [country?.iso2, guessTarget?.iso2, guessing, stateCache, states, visibleIsos]);
 
   const rememberCamera = useCallback((next: MapCamera) => {
     setCamera(next);
@@ -678,7 +705,7 @@ export default function WorldApp() {
   const welcomeOpen = welcomeKnown && !country && !savedSkip && !welcomeDismissed;
   const showGuide = welcomeOpen || guideOpen;
   const awayFromWorld = Boolean(country || mapZoomed);
-  const highlight: PlaceHighlightTarget | null = (() => {
+  const highlight: PlaceHighlightTarget | null = useMemo(() => {
     if (guessing && guessTarget?.kind === "lake") return { kind: "lake", name: guessTarget.name };
     if (guessing && guessTarget) {
       return { kind: "mountain", latitude: guessTarget.latitude, longitude: guessTarget.longitude };
@@ -690,7 +717,7 @@ export default function WorldApp() {
     }
     if (address.kind === "lake") return { kind: "lake", name: address.label };
     return { kind: "mountain", latitude: address.latitude, longitude: address.longitude };
-  })();
+  }, [address, guessTarget, guessing, world]);
 
   return (
     <div className="app">
@@ -699,7 +726,7 @@ export default function WorldApp() {
       ) : (
         <MapCanvas
           world={world}
-          states={states}
+          states={guessing ? states : mapStates}
           countryStates={states}
           countryIsos={countryIsos}
           continents={continents}
@@ -716,6 +743,7 @@ export default function WorldApp() {
           onCamera={rememberCamera}
           onZoom={rememberZoom}
           onContinent={onContinent}
+          onVisibleCountries={ensureVisibleStates}
           onCountry={onCountry}
           onState={onState}
         />

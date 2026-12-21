@@ -9,6 +9,7 @@ import { geoCentroid } from "d3-geo";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { useEffect, useMemo, useState } from "react";
 import { useSettledZoom } from "@/components/useSettledZoom";
+import { copyScreenX, useWorldCopy } from "@/components/WorldCopies";
 import { isLargeLake, waterTouchesLand } from "@/lib/lakes";
 
 export type WaterLabel = {
@@ -110,7 +111,8 @@ function hitsLabel(x: number, y: number, name: string, others: { x: number; y: n
 
 export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsProps) {
   const { projection, width, height } = useMapContext();
-  const { live, settled } = useSettledZoom();
+  const settled = useSettledZoom();
+  const { copy, worldWidth } = useWorldCopy();
   const { x, y, k } = settled;
   const [labels, setLabels] = useState<WaterLabel[]>([]);
   const [continents, setContinents] = useState<ContinentLabel[]>([]);
@@ -176,7 +178,7 @@ export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsPro
     const project = (longitude: number, latitude: number) => {
       const point = projection([longitude, latitude]);
       if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
-      const screenX = point[0] * k + x;
+      const screenX = copyScreenX(point[0] * k + x, k, copy, worldWidth);
       const screenY = point[1] * k + y;
       const marginX = scope === "lakes" ? Math.max(64, width * 0.1) : -30;
       const marginY = scope === "lakes" ? Math.max(48, height * 0.06) : -20;
@@ -195,7 +197,7 @@ export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsPro
       })
       .filter((item): item is { x: number; y: number; name: string } => item !== null);
     return placedLabels(chosen, project, zoom, reserved);
-  }, [capitals, chosen, continents, countryIso, height, k, projection, scope, width, x, y]);
+  }, [capitals, chosen, continents, copy, countryIso, height, k, projection, scope, width, worldWidth, x, y]);
 
   return (
     <g className="water-labels" aria-hidden="true">
@@ -207,8 +209,8 @@ export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsPro
         >
           <text
             className={item.label.min <= 1.5 ? "water-label ocean" : "water-label"}
-            dy={item.shift / live.k + oceanShift(item.label, projection, live.x, live.y, live.k, width)}
-            style={{ fontSize: (item.label.min <= 1.5 ? 15 : 12) / live.k, strokeWidth: 3 / live.k }}
+            dy={item.shift / k + oceanShift(item.label, projection, x, y, k, width)}
+            style={{ fontSize: (item.label.min <= 1.5 ? 15 : 12) / k, strokeWidth: 3 / k }}
           >
             {item.label.name}
           </text>

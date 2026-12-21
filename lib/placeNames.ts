@@ -1,0 +1,111 @@
+const countryShort: Record<string, string> = {
+  "United States of America": "USA",
+  "United Kingdom": "UK",
+  "United Arab Emirates": "UAE",
+  "Dem. Rep. Congo": "DRC",
+  "Central African Rep.": "CAR",
+  "Bosnia and Herz.": "Bosnia",
+  "Dominican Rep.": "Dom. Rep.",
+  "Eq. Guinea": "Eq. Guin.",
+  "S. Sudan": "S. Sudan",
+  "Solomon Is.": "Sol. Is.",
+  "Falkland Is.": "Falklands",
+  "Fr. S. Antarctic Lands": "Fr. Antarctic",
+  "Papua New Guinea": "PNG",
+  "W. Sahara": "W. Sahara",
+  "North Korea": "N. Korea",
+  "South Korea": "S. Korea",
+  "South Africa": "S. Africa",
+  "New Zealand": "N. Zealand",
+  "Saudi Arabia": "Saudi Ar.",
+  "Trinidad and Tobago": "Trinidad",
+  "Guinea-Bissau": "G.-Bissau",
+  "New Caledonia": "N. Caledonia",
+  "Timor-Leste": "Timor",
+  "Côte d'Ivoire": "Côte d'Iv.",
+};
+
+const regionShort: Record<string, Record<string, string>> = {
+  US: {
+    Alabama: "AL",
+    Alaska: "AK",
+    Arizona: "AZ",
+    Arkansas: "AR",
+    California: "CA",
+    Colorado: "CO",
+    Connecticut: "CT",
+    Delaware: "DE",
+    Florida: "FL",
+    Georgia: "GA",
+    Hawaii: "HI",
+    Idaho: "ID",
+    Illinois: "IL",
+    Indiana: "IN",
+    Iowa: "IA",
+    Kansas: "KS",
+    Kentucky: "KY",
+    Louisiana: "LA",
+    Maine: "ME",
+    Maryland: "MD",
+    Massachusetts: "MA",
+    Michigan: "MI",
+    Minnesota: "MN",
+    Mississippi: "MS",
+    Missouri: "MO",
+    Montana: "MT",
+    Nebraska: "NE",
+    Nevada: "NV",
+    "New Hampshire": "NH",
+    "New Jersey": "NJ",
+    "New Mexico": "NM",
+    "New York": "NY",
+    "North Carolina": "NC",
+    "North Dakota": "ND",
+    Ohio: "OH",
+    Oklahoma: "OK",
+    Oregon: "OR",
+    Pennsylvania: "PA",
+    "Rhode Island": "RI",
+    "South Carolina": "SC",
+    "South Dakota": "SD",
+    Tennessee: "TN",
+    Texas: "TX",
+    Utah: "UT",
+    Vermont: "VT",
+    Virginia: "VA",
+    Washington: "WA",
+    "West Virginia": "WV",
+    Wisconsin: "WI",
+    Wyoming: "WY",
+    "District of Columbia": "DC",
+  },
+  CA: {
+    Alberta: "AB",
+    "British Columbia": "BC",
+    Manitoba: "MB",
+    "New Brunswick": "NB",
+    "Newfoundland and Labrador": "NL",
+    "Nova Scotia": "NS",
+    Ontario: "ON",
+    "Prince Edward Island": "PE",
+    Quebec: "QC",
+    Saskatchewan: "SK",
+    "Northwest Territories": "NT",
+    Nunavut: "NU",
+    Yukon: "YT",
+  },
+};
+
+function fallbackShort(name: string): string {
+  const parts = name.split(/\s+/).filter(Boolean);
+  if (parts.length > 1) return parts.map((part) => part[0]?.toUpperCase() ?? "").join("");
+  return name;
+}
+
+export function shortPlaceName(name: string, iso2 = ""): string {
+  const region = iso2 ? regionShort[iso2]?.[name] : "";
+  if (region) return region;
+  if (countryShort[name]) return countryShort[name];
+  if (iso2) return fallbackShort(name);
+  return name;
+}

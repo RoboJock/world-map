@@ -24,7 +24,7 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
           <li>The whole world stays on one map. Zoomed out, you see the continents. Zoom in to see country borders and names.</li>
           <li>When the continents are showing, hover over a continent to see its name, then click it to zoom in.</li>
           <li>Hover over a country to see its name, then click on it to view it&apos;s information.</li>
-          <li>Once a country has been selected, zoom in further to see it&apos;s smaller parts, capital cities, and large bodies of water.</li>
+          <li>Zoom in further to see countries&apos; smaller parts. After a country is selected, that closer zoom also shows capital cities and large bodies of water.</li>
           <li>The side panel shows only the last place you clicked.</li>
           <li>Turn on Terrain to see the land&apos;s highs and lows.</li>
           <li>Search an address to see the weather there and news from that country.</li>

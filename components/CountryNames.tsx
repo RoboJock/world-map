@@ -5,6 +5,8 @@ import { geoArea, geoBounds, geoCentroid } from "d3-geo";
 import type { Feature, Geometry, Polygon } from "geojson";
 import { useMemo } from "react";
 import { useSettledZoom } from "@/components/useSettledZoom";
+import { copyScreenX, useWorldCopy } from "@/components/WorldCopies";
+import { shortPlaceName } from "@/lib/placeNames";
 
 type CountryNamesProps = {
   features: Feature<Geometry>[];
@@ -26,6 +28,11 @@ type PlacedName = {
 function featureName(feature: Feature<Geometry>) {
   const name = feature.properties && "name" in feature.properties ? feature.properties.name : "";
   return typeof name === "string" && name ? name : "";
+}
+
+function featureIso(feature: Feature<Geometry>) {
+  const iso = feature.properties && "iso2" in feature.properties ? feature.properties.iso2 : "";
+  return typeof iso === "string" ? iso : "";
 }
 
 function largestPolygon(geometry: Geometry): Polygon | null {
@@ -58,6 +65,8 @@ function screenBox(
   k: number,
   x: number,
   y: number,
+  copy: number,
+  worldWidth: number,
 ) {
   const ring = piece.coordinates[0] ?? [];
   const step = Math.max(1, Math.floor(ring.length / 48));
@@ -69,7 +78,7 @@ function screenBox(
     const point = ring[index];
     const projected = projection([point[0], point[1]]);
     if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) continue;
-    const screenX = projected[0] * k + x;
+    const screenX = copyScreenX(projected[0] * k + x, k, copy, worldWidth);
     const screenY = projected[1] * k + y;
     minX = Math.min(minX, screenX);
     minY = Math.min(minY, screenY);
@@ -80,11 +89,10 @@ function screenBox(
   return { width: Math.max(0, maxX - minX), height: Math.max(0, maxY - minY) };
 }
 
-function labelSize(name: string, boxWidth: number, boxHeight: number) {
-  const byWidth = (boxWidth * 0.78) / Math.max(1, name.length * 0.56);
-  const byHeight = boxHeight * 0.22;
-  const room = Math.min(22, byWidth, byHeight);
-  return Math.max(11, room);
+function fittedSize(name: string, boxWidth: number, boxHeight: number, compact: boolean) {
+  const byWidth = (boxWidth * 0.8) / Math.max(1, name.length * 0.56);
+  const byHeight = boxHeight * 0.32;
+  return Math.min(compact ? 16 : 22, byWidth, byHeight);
 }
 
 function halfWidth(name: string, size: number) {
@@ -100,15 +108,27 @@ function overlaps(x: number, y: number, name: string, size: number, placed: Plac
 }
 
 function placeKey(feature: Feature<Geometry>, name: string) {
-  const iso = feature.properties && "iso2" in feature.properties ? feature.properties.iso2 : "";
+  const iso = featureIso(feature);
   const id = feature.id == null ? "" : String(feature.id);
-  return `${typeof iso === "string" ? iso : ""}:${id}:${name}`;
+  return `${iso}:${id}:${name}`;
+}
+
+function chosenName(full: string, iso: string, boxWidth: number, boxHeight: number, compact: boolean) {
+  const fullSize = fittedSize(full, boxWidth, boxHeight, compact);
+  const minReadable = compact ? 9 : 10;
+  if (fullSize >= minReadable) return { name: full, size: Math.max(minReadable, fullSize) };
+  const short = shortPlaceName(full, iso);
+  if (short && short !== full) {
+    const shortSize = fittedSize(short, boxWidth, boxHeight, compact);
+    if (shortSize >= minReadable) return { name: short, size: Math.max(minReadable, shortSize) };
+  }
+  return null;
 }
 
 export default function CountryNames({ features, compact = false }: CountryNamesProps) {
   const { projection, width, height } = useMapContext();
-  const { live, settled } = useSettledZoom();
-  const { x, y, k } = settled;
+  const { x, y, k } = useSettledZoom();
+  const { copy, worldWidth } = useWorldCopy();
   const prepared = useMemo(
     () =>
       features.flatMap((feature) => {
@@ -116,7 +136,7 @@ export default function CountryNames({ features, compact = false }: CountryNames
         const point = labelPoint(feature);
         const piece = largestPolygon(feature.geometry);
         if (!name || !point || !piece) return [];
-        return [{ key: placeKey(feature, name), name, point, piece, area: geoArea(piece) }];
+        return [{ key: placeKey(feature, name), name, iso: featureIso(feature), point, piece, area: geoArea(piece) }];
       }),
     [features],
   );
@@ -126,16 +146,32 @@ export default function CountryNames({ features, compact = false }: CountryNames
       .map((feature) => {
         const projected = projection(feature.point);
         if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) return null;
-        const screenX = projected[0] * k + x;
+        const screenX = copyScreenX(projected[0] * k + x, k, copy, worldWidth);
         const screenY = projected[1] * k + y;
         if (screenX < -80 || screenY < -80 || screenX > width + 80 || screenY > height + 80) return null;
-        const box = screenBox(feature.piece, projection, k, x, y);
-        const minWidth = compact ? 52 : 36;
-        const minHeight = compact ? 22 : 16;
+        const box = screenBox(feature.piece, projection, k, x, y, copy, worldWidth);
+        const minWidth = compact ? 34 : 36;
+        const minHeight = compact ? 14 : 16;
         if (box.width < minWidth || box.height < minHeight) return null;
-        return { key: feature.key, name: feature.name, point: feature.point, area: feature.area, size: labelSize(feature.name, box.width, box.height) };
+        if (!compact && box.width >= width * 0.62 && box.height >= height * 0.5) return null;
+        const chosen = chosenName(feature.name, feature.iso, box.width, box.height, compact);
+        if (!chosen) {
+          if (compact) return null;
+          return {
+            key: feature.key,
+            name: shortPlaceName(feature.name, feature.iso) || feature.name,
+            point: feature.point,
+            area: feature.area,
+            size: 9,
+            fits: false,
+          };
+        }
+        return { key: feature.key, name: chosen.name, point: feature.point, area: feature.area, size: chosen.size, fits: true };
       })
-      .filter((item): item is { key: string; name: string; point: [number, number]; area: number; size: number } => item !== null)
+      .filter(
+        (item): item is { key: string; name: string; point: [number, number]; area: number; size: number; fits: boolean } =>
+          item !== null,
+      )
       .sort((a, b) => b.area - a.area);
 
     const next: PlacedName[] = [];
@@ -156,9 +192,13 @@ export default function CountryNames({ features, compact = false }: CountryNames
     for (const item of ranked) {
       const projected = projection(item.point);
       if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) continue;
-      const screenX = projected[0] * k + x;
+      const screenX = copyScreenX(projected[0] * k + x, k, copy, worldWidth);
       const screenY = projected[1] * k + y;
       if (screenX < 16 || screenY < 16 || screenX > width - 16 || screenY > height - 16) continue;
+      if (!item.fits) {
+        leftover.push({ item, screenX, screenY });
+        continue;
+      }
       const scale = item.size / 11;
       const spot = offsets.find(([dx, dy]) => {
         const labelX = screenX + dx * scale;
@@ -226,17 +266,17 @@ export default function CountryNames({ features, compact = false }: CountryNames
       });
     }
     return next;
-  }, [compact, height, k, prepared, projection, width, x, y]);
+  }, [compact, copy, height, k, prepared, projection, width, worldWidth, x, y]);
 
   return (
     <g className="country-names" pointerEvents="none">
       {placed.map((item) => (
         <Marker key={item.key} coordinates={createCoordinates(item.longitude, item.latitude)}>
           <text
-            className="country-name"
-            dx={item.dx / live.k}
-            dy={item.dy / live.k}
-            style={{ fontSize: item.size / live.k, strokeWidth: Math.max(3, item.size * 0.18) / live.k }}
+            className={compact ? "country-name compact" : "country-name"}
+            dx={item.dx / k}
+            dy={item.dy / k}
+            style={{ fontSize: item.size / k, strokeWidth: Math.max(3, item.size * 0.18) / k }}
           >
             {item.name}
           </text>

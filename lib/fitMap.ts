@@ -163,22 +163,32 @@ function groupNearby(pieces: Feature<Polygon>[]): Feature<Geometry>[] {
 }
 
 export function fitWorld(width: number, height: number): { scale: number; center: Coordinates } | null {
-  return fitMercator(
-    {
-      type: "Polygon",
-      coordinates: [
-        [
-          [-180, -72],
-          [180, -72],
-          [180, 72],
-          [-180, 72],
-          [-180, -72],
-        ],
-      ],
-    },
-    width,
-    height,
-  );
+  const pad = 28;
+  const south = -80;
+  const scale = (width - pad * 2) / (2 * Math.PI);
+  if (!(scale > 0) || height < pad * 2) return null;
+  const projection = geoMercator().scale(scale).translate([width / 2, height / 2]).center([0, 0]);
+  const southPoint = projection([0, south]);
+  if (!southPoint || !Number.isFinite(southPoint[1])) return null;
+  projection.translate([width / 2, height / 2 + (height - pad - southPoint[1])]);
+  const center = projection.invert?.([width / 2, height / 2]);
+  if (!center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) return null;
+  return { scale, center: createCoordinates(center[0], center[1]) };
+}
+
+export function mercatorPanBounds(
+  fitted: { scale: number; center: Coordinates },
+  width: number,
+  height: number,
+  maxLatitude = 85,
+): { north: number; south: number } {
+  const projection = geoMercator().scale(fitted.scale).translate([width / 2, height / 2]).center(fitted.center);
+  const north = projection([0, maxLatitude]);
+  const south = projection([0, -maxLatitude]);
+  if (!north || !south || !Number.isFinite(north[1]) || !Number.isFinite(south[1])) {
+    return { north: 0, south: height };
+  }
+  return { north: Math.min(north[1], south[1]), south: Math.max(north[1], south[1]) };
 }
 
 export function fitMercator(

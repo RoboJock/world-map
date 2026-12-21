@@ -1,9 +1,11 @@
 "use client";
 
-import { useMapContext, useZoomPanContext } from "@vnedyalk0v/react19-simple-maps";
+import { useMapContext } from "@vnedyalk0v/react19-simple-maps";
+import { useSettledZoom } from "@/components/useSettledZoom";
 import { geoBounds } from "d3-geo";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { useEffect, useMemo, useState } from "react";
+import { copyScreenX, useWorldCopy } from "@/components/WorldCopies";
 import { isLargeLake, waterTouchesLand } from "@/lib/lakes";
 
 type LakeProperties = { name?: string; min?: number };
@@ -20,6 +22,8 @@ function lakeOnScreen(
   k: number,
   width: number,
   height: number,
+  copy: number,
+  worldWidth: number,
 ) {
   try {
     const [[west, south], [east, north]] = geoBounds(lake);
@@ -36,7 +40,7 @@ function lakeOnScreen(
     for (const corner of corners) {
       const projected = projection(corner);
       if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) continue;
-      const screenX = projected[0] * k + x;
+      const screenX = copyScreenX(projected[0] * k + x, k, copy, worldWidth);
       const screenY = projected[1] * k + y;
       minX = Math.min(minX, screenX);
       minY = Math.min(minY, screenY);
@@ -52,7 +56,8 @@ function lakeOnScreen(
 
 export default function LakeShapes({ lands }: LakeShapesProps) {
   const { path, projection, width, height } = useMapContext();
-  const { x, y, k } = useZoomPanContext();
+  const { x, y, k } = useSettledZoom();
+  const { copy, worldWidth } = useWorldCopy();
   const [lakes, setLakes] = useState<Feature<Geometry, LakeProperties>[]>([]);
 
   useEffect(() => {
@@ -84,13 +89,13 @@ export default function LakeShapes({ lands }: LakeShapesProps) {
       shown.filter((lake) => {
         const min = lake.properties?.min ?? 6;
         if (!lands && zoom < min - 0.35) return false;
-        return lakeOnScreen(lake, projection, x, y, k, width, height);
+        return lakeOnScreen(lake, projection, x, y, k, width, height, copy, worldWidth);
       }),
-    [height, k, lands, projection, shown, width, x, y, zoom],
+    [copy, height, k, lands, projection, shown, width, worldWidth, x, y, zoom],
   );
 
   return (
-    <g className="lakes" pointerEvents="none">
+    <g className="lakes">
       {visible.map((lake, index) => {
         const outline = path(lake);
         if (!outline) return null;

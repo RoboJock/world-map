@@ -5,6 +5,7 @@ import { geoContains } from "d3-geo";
 import type { Feature, Geometry } from "geojson";
 import { useEffect, useMemo, useState } from "react";
 import { useSettledZoom } from "@/components/useSettledZoom";
+import { copyScreenX, useWorldCopy } from "@/components/WorldCopies";
 
 type Capital = {
   name: string;
@@ -28,8 +29,8 @@ export default function CapitalMarkers({
   showRegionCapitals = false,
 }: CapitalMarkersProps) {
   const { projection, width, height } = useMapContext();
-  const { live, settled } = useSettledZoom();
-  const { x, y, k } = settled;
+  const { x, y, k } = useSettledZoom();
+  const { copy, worldWidth } = useWorldCopy();
   const [capitals, setCapitals] = useState<Capital[]>([]);
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export default function CapitalMarkers({
     for (const capital of chosen) {
       const point = projection([capital.longitude, capital.latitude]);
       if (!point) continue;
-      const screenX = point[0] * k + x;
+      const screenX = copyScreenX(point[0] * k + x, k, copy, worldWidth);
       const screenY = point[1] * k + y;
       if (screenX < -20 || screenY < -20 || screenX > width + 20 || screenY > height + 20) continue;
       const textX = screenX + 8;
@@ -76,7 +77,7 @@ export default function CapitalMarkers({
       if (!crowded) placed.push({ capital, x: textX, y: screenY });
     }
     return placed.map((item) => item.capital);
-  }, [capitals, continentIsos, countryIso, height, k, projection, selectedState, showRegionCapitals, width, x, y]);
+  }, [capitals, continentIsos, copy, countryIso, height, k, projection, selectedState, showRegionCapitals, width, worldWidth, x, y]);
 
   return (
     <g className="capitals" pointerEvents="none">
@@ -84,10 +85,10 @@ export default function CapitalMarkers({
         <Marker key={`${capital.kind}:${capital.iso2}:${capital.name}`} coordinates={createCoordinates(capital.longitude, capital.latitude)}>
           <circle
             className={capital.kind === "country" ? "capital-dot country" : "capital-dot"}
-            r={(capital.kind === "country" ? 3.4 : 2.6) / live.k}
-            style={{ strokeWidth: 1.15 / live.k }}
+            r={(capital.kind === "country" ? 3.4 : 2.6) / k}
+            style={{ strokeWidth: 1.15 / k }}
           />
-          <text className="capital-name" dx={6 / live.k} dy="0.32em" style={{ fontSize: 11 / live.k, strokeWidth: 3 / live.k }}>
+          <text className="capital-name" dx={6 / k} dy="0.32em" style={{ fontSize: 11 / k, strokeWidth: 3 / k }}>
             {capital.name}
           </text>
         </Marker>

@@ -8,6 +8,8 @@
   --sea-deep: #5ea4cb;
   --land: #d5e3b4;
   --border: #f4f1e6;
+  --country-border: #f7f4ea;
+  --state-border: rgba(244, 241, 230, 0.55);
   --graticule: rgba(255, 255, 255, 0.55);
   --hover: #f0d48a;
   --selected: #7eae56;
@@ -26,6 +28,8 @@
     --sea-deep: #0f3a58;
     --land: #3f6b45;
     --border: rgba(236, 244, 232, 0.78);
+    --country-border: rgba(244, 248, 236, 0.95);
+    --state-border: rgba(214, 226, 206, 0.38);
     --graticule: rgba(190, 224, 238, 0.32);
     --hover: #d7b15a;
     --selected: #8fbf62;
@@ -618,6 +622,7 @@ select {
 }
 
 .lake {
+  pointer-events: fill;
   fill: var(--sea);
   stroke: rgba(255, 255, 255, 0.55);
   stroke-width: 0.8;
@@ -693,6 +698,27 @@ select {
   paint-order: stroke;
   stroke-linejoin: round;
   pointer-events: none;
+}
+
+.country-name.compact {
+  font-weight: 450;
+}
+
+.equator-line-halo,
+.equator-line {
+  fill: none;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.equator-line-halo {
+  stroke: rgba(8, 18, 28, 0.7);
+  stroke-width: 2.2;
+}
+
+.equator-line {
+  stroke: #ffe14a;
+  stroke-width: 1.15;
 }
 
 .map-toggles {
@@ -805,6 +831,14 @@ select {
     fill: #e7f4fc;
     stroke: rgba(6, 22, 38, 0.78);
   }
+
+  .equator-line-halo {
+    stroke: rgba(4, 12, 20, 0.92);
+  }
+
+  .equator-line {
+    stroke: #ffe56a;
+  }
 }
 
 .graticule {
@@ -821,6 +855,11 @@ select {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
   cursor: pointer;
+  pointer-events: fill;
+}
+
+.land.under-states {
+  pointer-events: none;
 }
 
 .land.continent {
@@ -834,7 +873,33 @@ select {
   stroke-width: 1.05;
 }
 
-.land:focus {
+.land.state {
+  stroke: var(--state-border);
+  stroke-width: 0.55;
+}
+
+.land.state:hover {
+  fill: var(--hover);
+}
+
+.land.state.selected:hover {
+  fill: var(--selected);
+}
+
+.land.country-outline {
+  fill: none;
+  stroke: var(--country-border);
+  stroke-width: 2.1;
+  pointer-events: none;
+  cursor: default;
+}
+
+.land:focus,
+.land:focus-visible {
+  outline: none;
+}
+
+.land:focus-visible {
   stroke-width: 1.6;
 }
 

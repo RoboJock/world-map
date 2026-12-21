@@ -2,6 +2,7 @@
 
 import { Marker, createCoordinates, useMapContext } from "@vnedyalk0v/react19-simple-maps";
 import { useSettledZoom } from "@/components/useSettledZoom";
+import { copyScreenX, useWorldCopy } from "@/components/WorldCopies";
 import { useEffect, useMemo, useState } from "react";
 
 type ContinentLabel = {
@@ -12,8 +13,8 @@ type ContinentLabel = {
 
 export default function ContinentNames() {
   const { projection, width, height } = useMapContext();
-  const { live, settled } = useSettledZoom();
-  const { x, y, k } = settled;
+  const { x, y, k } = useSettledZoom();
+  const { copy, worldWidth } = useWorldCopy();
   const [labels, setLabels] = useState<ContinentLabel[]>([]);
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function ContinentNames() {
     for (const label of labels) {
       const point = projection([label.longitude, label.latitude]);
       if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue;
-      let screenX = point[0] * k + x;
+      let screenX = copyScreenX(point[0] * k + x, k, copy, worldWidth);
       let screenY = point[1] * k + y;
       let dy = 0;
       if (screenY > height - margin) {
@@ -59,13 +60,13 @@ export default function ContinentNames() {
       if (!crowded) next.push({ label, dy, x: screenX, y: screenY });
     }
     return next;
-  }, [height, k, labels, projection, width, x, y]);
+  }, [copy, height, k, labels, projection, width, worldWidth, x, y]);
 
   return (
     <g className="continent-names" pointerEvents="none">
       {placed.map((item) => (
         <Marker key={item.label.name} coordinates={createCoordinates(item.label.longitude, item.label.latitude)}>
-          <text className="continent-name" dy={item.dy} style={{ fontSize: 22 / live.k, strokeWidth: 4 / live.k }}>
+          <text className="continent-name" dy={item.dy} style={{ fontSize: 22 / k, strokeWidth: 4 / k }}>
             {item.label.name}
           </text>
         </Marker>

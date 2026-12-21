@@ -17,7 +17,7 @@ import {
 import { geoArea, geoBounds, geoCentroid } from "d3-geo";
 import type { Polygon } from "geojson";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
 import CapitalMarkers from "@/components/CapitalMarkers";
@@ -25,10 +25,13 @@ import ContinentNames from "@/components/ContinentNames";
 import CountryNames from "@/components/CountryNames";
 import LakeShapes from "@/components/LakeShapes";
 import NightShade from "@/components/NightShade";
+import Equator from "@/components/Equator";
 import PlaceHighlight, { type PlaceHighlightTarget } from "@/components/PlaceHighlight";
 import WaterLabels from "@/components/WaterLabels";
+import { SettledZoom } from "@/components/useSettledZoom";
+import WorldCopies, { wrapLongitude } from "@/components/WorldCopies";
 import { terrainBounds, useTerrainSource, type TerrainSource } from "@/components/useTerrain";
-import { fitMercator, fitWorld, splitFeatures, splitNearby } from "@/lib/fitMap";
+import { fitMercator, fitWorld, mercatorPanBounds, splitFeatures, splitNearby } from "@/lib/fitMap";
 
 export type MapCamera = {
   center: Coordinates;
@@ -62,6 +65,7 @@ type MapCanvasProps = {
   onCamera: (camera: MapCamera) => void;
   onZoom: (zoom: number) => void;
   onContinent: (name: string) => void;
+  onVisibleCountries: (isos: string[]) => void;
   onCountry: (feature: Feature<Geometry>, point: Coordinates | null) => void;
   onState: (feature: Feature<Geometry>, point: Coordinates | null) => void;
 };
@@ -89,6 +93,76 @@ function continentOf(continents: Record<string, string>, id: string): string {
   return continents[id] || continents[countryKey(id)] || "";
 }
 
+function currentMapScale(): number {
+  const transform = document.querySelector(".rsm-zoomable-group")?.getAttribute("transform") ?? "";
+  const match = transform.match(/scale\(\s*([-\d.]+)\s*\)/);
+  const scale = match ? Number(match[1]) : 1;
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
+
+function VisibleCountries({
+  enabled,
+  paused,
+  onVisibleCountries,
+}: {
+  enabled: boolean;
+  paused: boolean;
+  onVisibleCountries: (isos: string[]) => void;
+}) {
+  const lastKey = useRef("");
+
+  useEffect(() => {
+    if (!enabled) {
+      if (lastKey.current !== "") {
+        lastKey.current = "";
+        onVisibleCountries([]);
+      }
+      return;
+    }
+    if (paused) return;
+
+    const measure = () => {
+      if (currentMapScale() < 4.6) {
+        if (lastKey.current !== "") {
+          lastKey.current = "";
+          onVisibleCountries([]);
+        }
+        return;
+      }
+      const frame = document.querySelector(".map-frame")?.getBoundingClientRect();
+      if (!frame || frame.width < 2 || frame.height < 2) return;
+      const padX = frame.width * 0.08;
+      const padY = frame.height * 0.08;
+      const isos = [
+        ...new Set(
+          [...document.querySelectorAll("path[data-country]")].flatMap((path) => {
+            const iso = path.getAttribute("data-country");
+            if (!iso) return [];
+            const box = path.getBoundingClientRect();
+            if (box.width < 1 && box.height < 1) return [];
+            const visible =
+              box.right >= frame.left - padX &&
+              box.left <= frame.right + padX &&
+              box.bottom >= frame.top - padY &&
+              box.top <= frame.bottom + padY;
+            return visible ? [iso] : [];
+          }),
+        ),
+      ].sort();
+      const key = isos.join(",");
+      if (key === lastKey.current) return;
+      lastKey.current = key;
+      onVisibleCountries(isos);
+    };
+
+    measure();
+    const id = window.setInterval(measure, 400);
+    return () => window.clearInterval(id);
+  }, [enabled, onVisibleCountries, paused]);
+
+  return null;
+}
+
 function detailLevel(zoom: number): number {
   if (zoom >= 6) return 4;
   if (zoom >= 4.6) return 3;
@@ -96,7 +170,7 @@ function detailLevel(zoom: number): number {
   return 0;
 }
 
-function TerrainImage({ source }: { source: TerrainSource }) {
+function TerrainImage({ source, clipId, sharp: showSharp = true }: { source: TerrainSource; clipId: string; sharp?: boolean }) {
   const { projection, width, height } = useMapContext();
   const { x, y, k } = useZoomPanContext();
   const [base, setBase] = useState<string | null>(null);
@@ -135,7 +209,7 @@ function TerrainImage({ source }: { source: TerrainSource }) {
   }, [source]);
 
   useEffect(() => {
-    if (width < 2 || height < 2 || k <= 0) return;
+    if (!showSharp || width < 2 || height < 2 || k <= 0) return;
     if (k < 2.4) {
       renderId.current += 1;
       setSharp((current) => (current ? null : current));
@@ -158,7 +232,7 @@ function TerrainImage({ source }: { source: TerrainSource }) {
       });
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [height, k, projection, width, x, y]);
+  }, [height, k, projection, showSharp, width, x, y]);
 
   const northwest = projection([-180, terrainBounds.maxLatitude]);
   const southeast = projection([180, terrainBounds.minLatitude]);
@@ -176,10 +250,10 @@ function TerrainImage({ source }: { source: TerrainSource }) {
           width={Math.abs(southeast[0] - northwest[0])}
           height={Math.abs(southeast[1] - northwest[1])}
           preserveAspectRatio="none"
-          clipPath="url(#land-shape)"
+          clipPath={`url(#${clipId})`}
         />
       ) : null}
-      {sharp ? (
+      {showSharp && sharp ? (
         <image
           href={sharp.href}
           x={(0 - sharp.x) / sharp.k}
@@ -187,7 +261,7 @@ function TerrainImage({ source }: { source: TerrainSource }) {
           width={width / sharp.k}
           height={height / sharp.k}
           preserveAspectRatio="none"
-          clipPath="url(#land-shape)"
+          clipPath={`url(#${clipId})`}
         />
       ) : null}
     </g>
@@ -261,6 +335,291 @@ function cameraForContinent(
   return { center: createCoordinates(longitude, latitude), zoom: 1.8 };
 }
 
+type MapSceneProps = {
+  copyWorld: Topology;
+  states: FeatureCollection | null;
+  countries: Feature<Geometry>[];
+  countryIsos: Record<string, string>;
+  continents: Record<string, string>;
+  selectedCountryId: string | null;
+  selectedCountryIso: string | null;
+  selectedStateName: string | null;
+  selectedState: Feature<Geometry> | null;
+  highlight: PlaceHighlightTarget | null;
+  hideNames: boolean;
+  terrain: boolean;
+  terrainSource: TerrainSource | null;
+  dayNight: boolean;
+  blocked: boolean;
+  level: number;
+  litContinent: string | null;
+  waterLands: Feature<Geometry>[] | null;
+  frameRef: RefObject<HTMLDivElement | null>;
+  hoverRef: RefObject<HTMLParagraphElement | null>;
+  pointerRef: RefObject<{ x: number; y: number; moved: boolean } | null>;
+  onLitContinent: (name: string | null) => void;
+  onCountry: (feature: Feature<Geometry>, centroid: Coordinates | null) => void;
+  onState: (feature: Feature<Geometry>, centroid: Coordinates | null) => void;
+  onContinent: (name: string) => void;
+};
+
+const MapScene = memo(function MapScene({
+  copyWorld,
+  states,
+  countries,
+  countryIsos,
+  continents,
+  selectedCountryId,
+  selectedCountryIso,
+  selectedStateName,
+  selectedState,
+  highlight,
+  hideNames,
+  terrain,
+  terrainSource,
+  dayNight,
+  blocked,
+  level,
+  litContinent,
+  waterLands,
+  frameRef,
+  hoverRef,
+  pointerRef,
+  onLitContinent,
+  onCountry,
+  onState,
+  onContinent,
+}: MapSceneProps) {
+  const { path } = useMapContext();
+  const showCountryBorders = hideNames || level >= 1;
+  const pickContinent = !hideNames && level < 1;
+  const showStates = Boolean(states && level >= 3);
+  const showCountryNames = level >= 1;
+  const showContinentNames = level < 1;
+  const showCapitals = Boolean(selectedCountryIso);
+  const showRegionCapitals = Boolean(selectedCountryIso && (level >= 4 || selectedStateName));
+  const countryPaths = useMemo(
+    () =>
+      countries.flatMap((geo, index) => {
+        const d = path(geo);
+        return d ? [{ key: String(geo.id ?? index), d }] : [];
+      }),
+    [countries, path],
+  );
+  const stateCoveredIsos = useMemo(() => {
+    const covered = new Set<string>();
+    for (const feature of states?.features ?? []) {
+      const iso = featureIso(feature);
+      if (iso) covered.add(iso);
+    }
+    return covered;
+  }, [states]);
+
+  function trackHover(name: string, event: MouseEvent) {
+    const bounds = frameRef.current?.getBoundingClientRect();
+    const label = hoverRef.current;
+    if (!bounds || !label || blocked || hideNames) return;
+    const x = Math.min(Math.max(event.clientX - bounds.left + 14, 12), bounds.width - 16);
+    const y = Math.min(Math.max(event.clientY - bounds.top - 36, 8), bounds.height - 36);
+    label.hidden = false;
+    label.textContent = name;
+    label.style.left = `${x}px`;
+    label.style.top = `${y}px`;
+  }
+
+  function clearHover() {
+    if (hoverRef.current) hoverRef.current.hidden = true;
+  }
+
+  return (
+    <WorldCopies>
+      {(copy) => (
+        <SettledZoom>
+          <>
+            <Graticule className="graticule" step={createGraticuleStep(20, 20)} />
+            <Geographies geography={copyWorld}>
+              {({ geographies }) => (
+                <>
+                  <defs>
+                    <clipPath id={`land-shape-${copy}`}>
+                      {countryPaths.map((item) => (
+                        <path key={item.key} d={item.d} />
+                      ))}
+                    </clipPath>
+                  </defs>
+                  {terrain && terrainSource ? (
+                    <TerrainImage source={terrainSource} clipId={`land-shape-${copy}`} sharp={copy === 0} />
+                  ) : null}
+                  {geographies.map((geo) => {
+                    const name = featureName(geo);
+                    const continentName = continentOf(continents, String(geo.id ?? ""));
+                    const selected = String(geo.id ?? "") === selectedCountryId && !selectedStateName;
+                    const lit = pickContinent && Boolean(continentName) && litContinent === continentName;
+                    const label = pickContinent ? continentName || name : name;
+                    const iso = countryIsos[String(geo.id ?? "")] ?? "";
+                    const underStates = showStates && Boolean(iso) && stateCoveredIsos.has(iso);
+                    const fill = underStates
+                      ? "transparent"
+                      : terrain
+                        ? selected
+                          ? "color-mix(in srgb, var(--selected) 42%, transparent)"
+                          : lit
+                            ? "color-mix(in srgb, var(--hover) 55%, transparent)"
+                            : "transparent"
+                        : selected
+                          ? "var(--selected)"
+                          : lit
+                            ? "var(--hover)"
+                            : "var(--land)";
+                    const stroke = showCountryBorders || selected ? "var(--border)" : fill;
+                    const choose = (point: Coordinates | null | undefined, fromPointer = true) => {
+                      if (hideNames || (fromPointer && pointerRef.current?.moved)) return;
+                      if (pickContinent) {
+                        if (continentName) onContinent(continentName);
+                        return;
+                      }
+                      onCountry(geo, point ?? getGeographyCentroid(geo));
+                    };
+                    return (
+                      <Geography
+                        key={geo.rsmKey}
+                        geography={geo}
+                        tabIndex={blocked || hideNames || copy !== 0 ? -1 : 0}
+                        role="button"
+                        aria-label={hideNames ? "Map area" : label}
+                        aria-pressed={selected}
+                        className={[
+                          "land",
+                          selected ? "selected" : showCountryBorders ? "" : "continent",
+                          underStates ? "under-states" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        data-country={countryIsos[String(geo.id ?? "")] ?? ""}
+                        onClick={(_event, data) => choose(data?.centroid)}
+                        onMouseEnter={(event) => {
+                          if (pickContinent) onLitContinent(continentName || null);
+                          trackHover(label, event);
+                        }}
+                        onMouseMove={(event) => trackHover(label, event)}
+                        onMouseLeave={() => {
+                          if (pickContinent) onLitContinent(null);
+                          if (hoverRef.current) hoverRef.current.hidden = true;
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter" && event.key !== " ") return;
+                          event.preventDefault();
+                          choose(getGeographyCentroid(geo), false);
+                        }}
+                        style={{
+                          default: {
+                            fill,
+                            stroke,
+                            strokeWidth: showCountryBorders || selected ? 1.05 : 0.4,
+                            outline: "none",
+                          },
+                          hover: {
+                            fill: underStates ? "transparent" : terrain ? "color-mix(in srgb, var(--hover) 55%, transparent)" : "var(--hover)",
+                            stroke: pickContinent ? fill : "var(--border)",
+                            strokeWidth: pickContinent ? 0.4 : 1.05,
+                            outline: "none",
+                          },
+                          pressed: {
+                            fill: underStates
+                              ? "transparent"
+                              : pickContinent
+                                ? terrain
+                                  ? "color-mix(in srgb, var(--hover) 55%, transparent)"
+                                  : "var(--hover)"
+                                : "var(--selected)",
+                            stroke: pickContinent ? fill : "var(--border)",
+                            strokeWidth: pickContinent ? 0.4 : 1.05,
+                            outline: "none",
+                          },
+                          focused: {
+                            fill,
+                            stroke,
+                            strokeWidth: showCountryBorders || selected ? 1.05 : 0.4,
+                            outline: "none",
+                          },
+                        }}
+                      />
+                    );
+                  })}
+                </>
+              )}
+            </Geographies>
+            {showStates && states ? (
+              <Geographies geography={states}>
+                {({ geographies, path }) =>
+                  geographies.map((geo) => {
+                    const name = featureName(geo);
+                    const selected = name === selectedStateName && featureIso(geo) === selectedCountryIso;
+                    const fill = terrain
+                      ? selected
+                        ? "color-mix(in srgb, var(--selected) 42%, transparent)"
+                        : "transparent"
+                      : selected
+                        ? "var(--selected)"
+                        : "var(--land)";
+                    const choose = (point: Coordinates | null | undefined, fromPointer = true) => {
+                      if (hideNames || (fromPointer && pointerRef.current?.moved)) return;
+                      onState(geo, point ?? getGeographyCentroid(geo));
+                    };
+                    if (!geo.svgPath) return null;
+                    return (
+                      <path
+                        key={geo.rsmKey}
+                        d={geo.svgPath}
+                        tabIndex={blocked || hideNames || copy !== 0 ? -1 : 0}
+                        role="button"
+                        aria-label={hideNames ? "Map area" : name}
+                        aria-pressed={selected}
+                        className={selected ? "land selected state" : "land state"}
+                        fill={fill}
+                        onClick={() => choose(getGeographyCentroid(geo))}
+                        onMouseEnter={(event) => trackHover(name, event)}
+                        onMouseMove={(event) => trackHover(name, event)}
+                        onMouseLeave={clearHover}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter" && event.key !== " ") return;
+                          event.preventDefault();
+                          choose(getGeographyCentroid(geo), false);
+                        }}
+                      />
+                    );
+                  })
+                }
+              </Geographies>
+            ) : null}
+            {showStates
+              ? countryPaths.map((item) => (
+                  <path key={`outline-${item.key}`} d={item.d} aria-hidden="true" className="land country-outline" />
+                ))
+              : null}
+            <LakeShapes lands={waterLands} />
+            {dayNight ? <NightShade /> : null}
+            <PlaceHighlight target={highlight} />
+            <Equator />
+            {hideNames ? null : <WaterLabels scope="zoom" countryIso={selectedCountryIso} lands={waterLands} />}
+            {showCapitals && !hideNames ? (
+              <CapitalMarkers
+                countryIso={selectedCountryIso}
+                continentIsos={null}
+                selectedState={selectedState}
+                showRegionCapitals={showRegionCapitals}
+              />
+            ) : null}
+            {showCountryNames && !hideNames ? <CountryNames features={countries} /> : null}
+            {showStates && states && !hideNames ? <CountryNames features={states.features} compact /> : null}
+            {showContinentNames && !hideNames ? <ContinentNames /> : null}
+          </>
+        </SettledZoom>
+      )}
+    </WorldCopies>
+  );
+});
+
 export default function MapCanvas({
   world,
   states,
@@ -280,6 +639,7 @@ export default function MapCanvas({
   onCamera,
   onZoom,
   onContinent,
+  onVisibleCountries,
   onCountry,
   onState,
 }: MapCanvasProps) {
@@ -291,8 +651,24 @@ export default function MapCanvas({
   const [level, setLevel] = useState(0);
   const [litContinent, setLitContinent] = useState<string | null>(null);
   const settleTimer = useRef(0);
+  const [moving, setMoving] = useState(false);
   const terrainSource = useTerrainSource(terrain);
   const flownToken = useRef(0);
+  const onCountryRef = useRef(onCountry);
+  const onStateRef = useRef(onState);
+  const onContinentRef = useRef(onContinent);
+  onCountryRef.current = onCountry;
+  onStateRef.current = onState;
+  onContinentRef.current = onContinent;
+  const stableOnCountry = useMemo(
+    () => (feature: Feature<Geometry>, centroid: Coordinates | null) => onCountryRef.current(feature, centroid),
+    [],
+  );
+  const stableOnState = useMemo(
+    () => (feature: Feature<Geometry>, centroid: Coordinates | null) => onStateRef.current(feature, centroid),
+    [],
+  );
+  const stableOnContinent = useMemo(() => (name: string) => onContinentRef.current(name), []);
 
   useEffect(() => {
     if (blocked && hoverRef.current) hoverRef.current.hidden = true;
@@ -326,6 +702,10 @@ export default function MapCanvas({
     if (size.width < 2 || size.height < 2) return null;
     return fitWorld(size.width, size.height);
   }, [size]);
+  const panBounds = useMemo(() => {
+    if (!fitted || size.width < 2 || size.height < 2) return null;
+    return mercatorPanBounds(fitted, size.width, size.height);
+  }, [fitted, size.height, size.width]);
 
   const countryFeature = countries.find((item) => String(item.id ?? "") === selectedCountryId) ?? null;
   const selectedState =
@@ -347,17 +727,6 @@ export default function MapCanvas({
     if (states?.features?.length) return states.features;
     return null;
   }, [countryFeature, countryStates, hideNames, level, selectedCountryIso, selectedStateName, states]);
-  const labeledCountries = useMemo(() => {
-    if (!showStates || !states) return countries;
-    const withStates = new Set(
-      states.features.flatMap((item) => {
-        const iso = featureIso(item);
-        return iso ? [iso] : [];
-      }),
-    );
-    return countries.filter((item) => !withStates.has(countryIsos[String(item.id ?? "")] ?? ""));
-  }, [countries, countryIsos, showStates, states]);
-
   useEffect(() => {
     if (!focus || !fitted || size.width < 2 || flownToken.current === focus.token) return;
     flownToken.current = focus.token;
@@ -402,11 +771,6 @@ export default function MapCanvas({
       return current;
     });
     window.clearTimeout(settleTimer.current);
-    if (!settle) {
-      settleTimer.current = window.setTimeout(() => {
-        setLevel((current) => (current === next ? current : next));
-      }, 140);
-    }
   }
 
   function trackHover(name: string, event: MouseEvent) {
@@ -453,7 +817,7 @@ export default function MapCanvas({
       onPointerMove={trackPointer}
       onMouseLeave={clearHover}
     >
-      {world && fitted && viewCenter ? (
+      {world && fitted && panBounds && viewCenter ? (
         <ComposableMap
           width={size.width}
           height={size.height}
@@ -462,167 +826,55 @@ export default function MapCanvas({
           aria-label="World map"
         >
           <ZoomableGroup
-            key={focus?.token ?? 0}
             center={viewCenter}
             zoom={viewZoom}
             minZoom={1}
-            maxZoom={12}
-            translateExtent={createTranslateExtent(createCoordinates(0, 0), createCoordinates(size.width, size.height))}
+            maxZoom={24}
+            translateExtent={createTranslateExtent(
+              createCoordinates(-size.width * 40, panBounds.north),
+              createCoordinates(size.width * 41, panBounds.south),
+            )}
+            onMoveStart={() => setMoving(true)}
             onMove={(position) => {
-              if (Number.isFinite(position.zoom)) rememberZoom(position.zoom);
+              if (Number.isFinite(position.zoom) && position.zoom !== zoomRef.current) rememberZoom(position.zoom);
             }}
             onMoveEnd={(position) => {
+              setMoving(false);
               rememberZoom(position.zoom, true);
+              const longitude = wrapLongitude(position.coordinates[0]);
+              const latitude = Math.max(-85, Math.min(85, position.coordinates[1]));
+              if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return;
+              onCamera({ center: createCoordinates(longitude, latitude), zoom: position.zoom });
             }}
           >
-            <Graticule className="graticule" step={createGraticuleStep(20, 20)} />
-            <Geographies geography={world}>
-              {({ geographies, path }) => (
-                <>
-                  <defs>
-                    <clipPath id="land-shape">
-                      {geographies.map((geo) => (
-                        <path key={geo.rsmKey} d={path(geo) ?? ""} />
-                      ))}
-                    </clipPath>
-                  </defs>
-                  {terrain && terrainSource ? <TerrainImage source={terrainSource} /> : null}
-                  {geographies.map((geo) => {
-                    const name = featureName(geo);
-                    const continentName = continentOf(continents, String(geo.id ?? ""));
-                    const selected = String(geo.id ?? "") === selectedCountryId && !selectedStateName;
-                    const lit = pickContinent && Boolean(continentName) && litContinent === continentName;
-                    const label = pickContinent ? continentName || name : name;
-                    const fill = terrain
-                      ? selected
-                        ? "color-mix(in srgb, var(--selected) 42%, transparent)"
-                        : lit
-                          ? "color-mix(in srgb, var(--hover) 55%, transparent)"
-                          : "transparent"
-                      : selected
-                        ? "var(--selected)"
-                        : lit
-                          ? "var(--hover)"
-                          : "var(--land)";
-                    const stroke = showCountryBorders || selected ? "var(--border)" : fill;
-                    const choose = (point: Coordinates | null | undefined, fromPointer = true) => {
-                      if (hideNames || (fromPointer && pointerRef.current?.moved)) return;
-                      if (pickContinent) {
-                        if (continentName) onContinent(continentName);
-                        return;
-                      }
-                      onCountry(geo, point ?? getGeographyCentroid(geo));
-                    };
-                    return (
-                      <Geography
-                        key={geo.rsmKey}
-                        geography={geo}
-                        tabIndex={blocked || hideNames ? -1 : 0}
-                        role="button"
-                        aria-label={hideNames ? "Map area" : label}
-                        aria-pressed={selected}
-                        className={
-                          selected ? "land selected" : showCountryBorders ? "land" : "land continent"
-                        }
-                        data-country={countryIsos[String(geo.id ?? "")] ?? ""}
-                        onClick={(_event, data) => choose(data?.centroid)}
-                        onMouseEnter={(event) => {
-                          if (pickContinent) setLitContinent(continentName || null);
-                          trackHover(label, event);
-                        }}
-                        onMouseMove={(event) => trackHover(label, event)}
-                        onMouseLeave={() => {
-                          if (hoverRef.current) hoverRef.current.hidden = true;
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Enter" && event.key !== " ") return;
-                          event.preventDefault();
-                          choose(getGeographyCentroid(geo), false);
-                        }}
-                        style={{
-                          default: { fill, stroke, strokeWidth: showCountryBorders || selected ? 1.05 : 0.4 },
-                          hover: {
-                            fill: terrain ? "color-mix(in srgb, var(--hover) 55%, transparent)" : "var(--hover)",
-                            stroke: pickContinent ? fill : "var(--border)",
-                            strokeWidth: pickContinent ? 0.4 : 1.05,
-                          },
-                          pressed: {
-                            fill: pickContinent ? (terrain ? "color-mix(in srgb, var(--hover) 55%, transparent)" : "var(--hover)") : "var(--selected)",
-                            stroke: pickContinent ? fill : "var(--border)",
-                            strokeWidth: pickContinent ? 0.4 : 1.05,
-                          },
-                        }}
-                      />
-                    );
-                  })}
-                </>
-              )}
-            </Geographies>
-            {showStates && states ? (
-              <Geographies geography={states}>
-                {({ geographies }) =>
-                  geographies.map((geo) => {
-                    const name = featureName(geo);
-                    const selected = name === selectedStateName && featureIso(geo) === selectedCountryIso;
-                    const fill = terrain
-                      ? selected
-                        ? "color-mix(in srgb, var(--selected) 42%, transparent)"
-                        : "transparent"
-                      : selected
-                        ? "var(--selected)"
-                        : "var(--land)";
-                    const choose = (point: Coordinates | null | undefined, fromPointer = true) => {
-                      if (hideNames || (fromPointer && pointerRef.current?.moved)) return;
-                      onState(geo, point ?? getGeographyCentroid(geo));
-                    };
-                    return (
-                      <Geography
-                        key={geo.rsmKey}
-                        geography={geo}
-                        tabIndex={blocked || hideNames ? -1 : 0}
-                        role="button"
-                        aria-label={hideNames ? "Map area" : name}
-                        aria-pressed={selected}
-                        className={selected ? "land selected" : "land"}
-                        onClick={(_event, data) => choose(data?.centroid)}
-                        onMouseEnter={(event) => trackHover(name, event)}
-                        onMouseMove={(event) => trackHover(name, event)}
-                        onMouseLeave={clearHover}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Enter" && event.key !== " ") return;
-                          event.preventDefault();
-                          choose(getGeographyCentroid(geo), false);
-                        }}
-                        style={{
-                          default: { fill, stroke: "var(--border)", strokeWidth: 0.8 },
-                          hover: {
-                            fill: terrain ? "color-mix(in srgb, var(--hover) 55%, transparent)" : "var(--hover)",
-                            stroke: "var(--border)",
-                            strokeWidth: 0.8,
-                          },
-                          pressed: { fill: "var(--selected)", stroke: "var(--border)", strokeWidth: 0.8 },
-                        }}
-                      />
-                    );
-                  })
-                }
-              </Geographies>
-            ) : null}
-            <LakeShapes lands={waterLands} />
-            {dayNight ? <NightShade /> : null}
-            <PlaceHighlight target={highlight} />
-            {hideNames ? null : <WaterLabels scope="zoom" countryIso={selectedCountryIso} lands={waterLands} />}
-            {showCapitals && !hideNames ? (
-              <CapitalMarkers
-                countryIso={selectedCountryIso}
-                continentIsos={null}
-                selectedState={selectedState}
-                showRegionCapitals={showRegionCapitals}
-              />
-            ) : null}
-            {showCountryNames && !hideNames ? <CountryNames features={labeledCountries} /> : null}
-            {showStates && states && !hideNames ? <CountryNames features={states.features} compact /> : null}
-            {showContinentNames && !hideNames ? <ContinentNames /> : null}
+            <MapScene
+              copyWorld={world}
+              states={states}
+              countries={countries}
+              countryIsos={countryIsos}
+              continents={continents}
+              selectedCountryId={selectedCountryId}
+              selectedCountryIso={selectedCountryIso}
+              selectedStateName={selectedStateName}
+              selectedState={selectedState}
+              highlight={highlight}
+              hideNames={hideNames}
+              terrain={terrain}
+              terrainSource={terrainSource}
+              dayNight={dayNight}
+              blocked={blocked}
+              level={level}
+              litContinent={litContinent}
+              waterLands={waterLands}
+              frameRef={frameRef}
+              hoverRef={hoverRef}
+              pointerRef={pointerRef}
+              onLitContinent={setLitContinent}
+              onCountry={stableOnCountry}
+              onState={stableOnState}
+              onContinent={stableOnContinent}
+            />
+            <VisibleCountries enabled={level >= 3 && !hideNames} paused={moving} onVisibleCountries={onVisibleCountries} />
           </ZoomableGroup>
         </ComposableMap>
       ) : (
