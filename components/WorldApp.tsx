@@ -91,6 +91,7 @@ function languagesIn(headlines: Headline[]): string[] {
 export default function WorldApp() {
   const [world, setWorld] = useState<Topology | null>(null);
   const [meta, setMeta] = useState<Record<string, CountryMeta>>({});
+  const [continents, setContinents] = useState<Record<string, string>>({});
   const [terrain, setTerrain] = useState(false);
   const [dayNight, setDayNight] = useState(false);
   const [camera, setCamera] = useState<MapCamera | null>(null);
@@ -163,11 +164,16 @@ export default function WorldApp() {
         if (!response.ok) throw new Error("index");
         return response.json();
       }),
+      fetch("/geo/country-continents.json").then((response) => {
+        if (!response.ok) throw new Error("continents");
+        return response.json();
+      }),
     ])
-      .then(([countries, countryMeta, index]) => {
+      .then(([countries, countryMeta, index, continentMap]) => {
         if (cancelled) return;
         setWorld(countries as Topology);
         setMeta(countryMeta as Record<string, CountryMeta>);
+        setContinents(continentMap as Record<string, string>);
         setStateIndex(new Set(index as string[]));
         setMapReady("ready");
       })
@@ -388,6 +394,23 @@ export default function WorldApp() {
     if (!previous) return;
     setHistory((current) => current.slice(0, -1));
     restoreView(previous);
+  }
+
+  function onContinent(name: string) {
+    rememberView();
+    boundaryToken.current += 1;
+    stateWeatherToken.current += 1;
+    timeToken.current += 1;
+    newsToken.current += 1;
+    setAddress(null);
+    setCountry(null);
+    setStates(null);
+    setStateName(null);
+    setStateWeather({ status: "idle" });
+    setPlaceTime({ status: "idle" });
+    setHeadlines({ status: "idle" });
+    setStatesStatus("hidden");
+    requestFocus({ kind: "continent", name, token: focusTokenNext() });
   }
 
   function onCountry(feature: Feature<Geometry>, centroid: Coordinates | null) {
@@ -679,6 +702,7 @@ export default function WorldApp() {
           states={states}
           countryStates={states}
           countryIsos={countryIsos}
+          continents={continents}
           selectedCountryId={guessing ? null : (country?.id ?? null)}
           selectedCountryIso={guessing ? (guessTarget?.iso2 ?? null) : (country?.iso2 ?? null)}
           selectedStateName={guessing ? null : stateName}
@@ -691,6 +715,7 @@ export default function WorldApp() {
           focus={focus}
           onCamera={rememberCamera}
           onZoom={rememberZoom}
+          onContinent={onContinent}
           onCountry={onCountry}
           onState={onState}
         />
