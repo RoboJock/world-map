@@ -16,6 +16,12 @@ function featureName(feature: Feature<Geometry>): string {
   return typeof name === "string" && name ? name : "Area";
 }
 
+function areaKey(feature: Feature<Geometry>, index: number): string {
+  const [longitude, latitude] = geoCentroid(feature);
+  const id = feature.id == null ? "" : String(feature.id);
+  return `${id}:${featureName(feature)}:${longitude.toFixed(4)}:${latitude.toFixed(4)}:${index}`;
+}
+
 function shiftCoordinates(coordinates: Position | Position[] | Position[][] | Position[][][], origin: number): unknown {
   if (typeof coordinates[0] === "number") {
     const point = coordinates as Position;
@@ -83,12 +89,12 @@ export default function DistantAreas({ features, selectedName, onSelect }: Dista
 
   return (
     <div className="distant-areas" aria-label="Areas away from the main map">
-      {areas.map((feature) => {
+      {areas.map((feature, index) => {
         const name = featureName(feature);
         const [longitude, latitude] = geoCentroid(feature);
         return (
           <button
-            key={name}
+            key={areaKey(feature, index)}
             type="button"
             className={name === selectedName ? "distant-area selected" : "distant-area"}
             aria-pressed={name === selectedName}

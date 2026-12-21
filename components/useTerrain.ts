@@ -2,6 +2,38 @@
 
 import { useEffect, useState } from "react";
 
+export type TerrainSource = {
+  width: number;
+  height: number;
+  pixels: Uint8ClampedArray;
+};
+
+export function useTerrainSource(enabled: boolean): TerrainSource | null {
+  const [source, setSource] = useState<TerrainSource | null>(null);
+
+  useEffect(() => {
+    if (!enabled || source) return;
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, image.width, image.height).data;
+      if (!cancelled) setSource({ width: image.width, height: image.height, pixels });
+    };
+    image.src = "/geo/elevation.jpg";
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, source]);
+
+  return source;
+}
+
 const minLatitude = -85;
 const maxLatitude = 85;
 
@@ -37,58 +69,87 @@ function toneColor(amount: number): [number, number, number] {
   ];
 }
 
-export function useTerrainImage(enabled: boolean): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+const toneLookup = Array.from({ length: 256 }, (_, value) => toneColor(Math.pow(value / 255, 0.7)));
 
-  useEffect(() => {
-    if (!enabled || url) return;
-    let cancelled = false;
-    const image = new Image();
-    image.onload = () => {
-      const width = 1200;
-      const top = mercatorY(maxLatitude);
-      const bottom = mercatorY(minLatitude);
-      const height = Math.max(1, Math.round((width * (top - bottom)) / (2 * Math.PI)));
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext("2d");
-      const source = document.createElement("canvas");
-      source.width = image.width;
-      source.height = image.height;
-      const sourceContext = source.getContext("2d", { willReadFrequently: true });
-      if (!context || !sourceContext) return;
-      sourceContext.drawImage(image, 0, 0);
-      const pixels = sourceContext.getImageData(0, 0, image.width, image.height).data;
-      const output = context.createImageData(width, height);
-      for (let y = 0; y < height; y += 1) {
-        const mercator = top - ((top - bottom) * y) / Math.max(1, height - 1);
-        const latitude = (Math.atan(Math.sinh(mercator)) * 180) / Math.PI;
-        const sourceY = Math.min(
-          image.height - 1,
-          Math.max(0, Math.round(((90 - latitude) / 180) * (image.height - 1))),
-        );
-        for (let x = 0; x < width; x += 1) {
-          const sourceX = Math.min(image.width - 1, Math.round((x / Math.max(1, width - 1)) * (image.width - 1)));
-          const luma = pixels[(sourceY * image.width + sourceX) * 4];
-          const [red, green, blue] = toneColor(Math.pow(luma / 255, 0.7));
-          const index = (y * width + x) * 4;
-          output.data[index] = red;
-          output.data[index + 1] = green;
-          output.data[index + 2] = blue;
-          output.data[index + 3] = 255;
-        }
+function sampleElevation(source: TerrainSource, longitude: number, latitude: number): number {
+  const x = ((longitude + 180) / 360) * (source.width - 1);
+  const y = ((90 - latitude) / 180) * (source.height - 1);
+  const x0 = Math.min(source.width - 1, Math.max(0, Math.floor(x)));
+  const y0 = Math.min(source.height - 1, Math.max(0, Math.floor(y)));
+  const x1 = Math.min(source.width - 1, x0 + 1);
+  const y1 = Math.min(source.height - 1, y0 + 1);
+  const tx = x - x0;
+  const ty = y - y0;
+  const at = (sx: number, sy: number) => source.pixels[(sy * source.width + sx) * 4];
+  const top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * tx;
+  const bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * tx;
+  return top + (bottom - top) * ty;
+}
+
+export function renderTerrainView(
+  source: TerrainSource,
+  projectInvert: (point: [number, number]) => [number, number] | null | undefined,
+  view: { width: number; height: number; x: number; y: number; k: number },
+): string | null {
+  const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(view.width * pixelRatio));
+  canvas.height = Math.max(1, Math.round(view.height * pixelRatio));
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const output = context.createImageData(canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y += 1) {
+    const screenY = (y + 0.5) / pixelRatio;
+    const mapY = (screenY - view.y) / view.k;
+    for (let x = 0; x < canvas.width; x += 1) {
+      const screenX = (x + 0.5) / pixelRatio;
+      const mapX = (screenX - view.x) / view.k;
+      const point = projectInvert([mapX, mapY]);
+      const index = (y * canvas.width + x) * 4;
+      if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1]) || point[1] < -90 || point[1] > 90) {
+        output.data[index + 3] = 0;
+        continue;
       }
-      context.putImageData(output, 0, 0);
-      if (!cancelled) setUrl(canvas.toDataURL("image/jpeg", 0.8));
-    };
-    image.src = "/geo/elevation.png";
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, url]);
+      const longitude = ((((point[0] + 180) % 360) + 360) % 360) - 180;
+      const elevation = sampleElevation(source, longitude, point[1]);
+      const [red, green, blue] = toneLookup[Math.max(0, Math.min(255, Math.round(elevation)))];
+      output.data[index] = red;
+      output.data[index + 1] = green;
+      output.data[index + 2] = blue;
+      output.data[index + 3] = 255;
+    }
+  }
+  context.putImageData(output, 0, 0);
+  return canvas.toDataURL("image/jpeg", 0.92);
+}
 
-  return url;
+export function buildTerrainBase(source: TerrainSource): string | null {
+  const width = source.width;
+  const top = mercatorY(maxLatitude);
+  const bottom = mercatorY(minLatitude);
+  const height = Math.max(1, Math.round((width * (top - bottom)) / (2 * Math.PI)));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const output = context.createImageData(width, height);
+  for (let y = 0; y < height; y += 1) {
+    const mercator = top - ((top - bottom) * y) / Math.max(1, height - 1);
+    const latitude = (Math.atan(Math.sinh(mercator)) * 180) / Math.PI;
+    for (let x = 0; x < width; x += 1) {
+      const longitude = (x / Math.max(1, width - 1)) * 360 - 180;
+      const elevation = sampleElevation(source, longitude, latitude);
+      const [red, green, blue] = toneLookup[Math.max(0, Math.min(255, Math.round(elevation)))];
+      const index = (y * width + x) * 4;
+      output.data[index] = red;
+      output.data[index + 1] = green;
+      output.data[index + 2] = blue;
+      output.data[index + 3] = 255;
+    }
+  }
+  context.putImageData(output, 0, 0);
+  return canvas.toDataURL("image/jpeg", 0.9);
 }
 
 export const terrainBounds = { minLatitude, maxLatitude };

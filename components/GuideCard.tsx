@@ -17,13 +17,14 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
     <div className="map-veil guide-veil">
       <section className="map-intro" role="dialog" aria-modal="true" aria-labelledby="map-intro-title">
         <h1 id="map-intro-title">World map</h1>
-        <p>Pick a continent, then a country, to see a short list of news from that country.</p>
+        <p>Click a place to see a short list of news from that country. Zoom in to see more of the map.</p>
         <h2>How to use it</h2>
         <ul>
           <li>Drag the map to move it. Scroll, or pinch, to zoom.</li>
-          <li>Hover over a continent to see its name, then click on it to view it&apos;s countries.</li>
+          <li>The whole world stays on one map. Zoom in to see country names, then states and provinces.</li>
           <li>Hover over a country to see its name, then click on it to view it&apos;s information.</li>
-          <li>Once a country has been selected, you will then see it&apos;s smaller parts.</li>
+          <li>Once a country has been selected, zoom in to see it&apos;s smaller parts.</li>
+          <li>The side panel shows only the last place you clicked.</li>
           <li>Turn on Terrain to see the land&apos;s highs and lows.</li>
           <li>Search an address to see the weather there and news from that country.</li>
           <li>The current temperature and weather are shown when you select a smaller part.</li>
@@ -53,6 +54,13 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
                     Natural Earth
                   </a>
                   , simplified for the web.
+                </p>
+                <p>
+                  Terrain shading uses elevation data from{" "}
+                  <a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/" target="_blank" rel="noreferrer">
+                    NASA Earth Observatory
+                  </a>
+                  .
                 </p>
                 <p>
                   Weather data by{" "}

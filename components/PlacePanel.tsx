@@ -66,6 +66,7 @@ export default function PlacePanel({
       : countryFlag && failedFlag !== countryFlag
         ? countryFlag
         : null;
+  const collapsedFlag = countryFlag && failedFlag !== countryFlag ? countryFlag : null;
 
   useEffect(() => {
     setPanelOpen(true);
@@ -75,19 +76,19 @@ export default function PlacePanel({
 
   useLayoutEffect(() => {
     const name = nameRef.current;
-    const button = name?.parentElement;
-    if (!name || !button) return;
+    const heading = name?.parentElement;
+    if (!name || !heading) return;
     const fit = () => {
-      const styles = getComputedStyle(button);
+      const styles = getComputedStyle(heading);
       const gap = parseFloat(styles.columnGap || styles.gap) || 0;
       let used = 0;
       let siblings = 0;
-      for (const child of button.children) {
+      for (const child of heading.children) {
         if (child === name) continue;
         used += child.getBoundingClientRect().width;
         siblings += 1;
       }
-      const available = button.clientWidth - used - gap * siblings;
+      const available = heading.clientWidth - used - gap * siblings;
       if (available <= 0) return;
       const previous = name.style.fontSize;
       name.style.fontSize = "";
@@ -113,10 +114,10 @@ export default function PlacePanel({
     };
     fit();
     const observer = new ResizeObserver(fit);
-    observer.observe(button);
+    observer.observe(heading);
     observer.observe(name);
     return () => observer.disconnect();
-  }, [placeLabel, flagSrc]);
+  }, [panelOpen, placeLabel, flagSrc]);
   const visibleHeadlines =
     headlines.status === "ready"
       ? headlines.data.filter((item) => item.language === language).slice(0, 5)
@@ -124,33 +125,34 @@ export default function PlacePanel({
 
   return (
     <section className={panelOpen ? "panel" : "panel collapsed"} aria-live="polite">
+      <button
+        type="button"
+        className="panel-collapse"
+        aria-expanded={panelOpen}
+        aria-label={panelOpen ? "Collapse panel" : "Expand panel"}
+        onClick={() => setPanelOpen((open) => !open)}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d={panelOpen ? "M10 3.5 L5 8 L10 12.5" : "M6 3.5 L11 8 L6 12.5"} />
+        </svg>
+      </button>
       {!countryName ? (
         <p className="prompt">Click a country.</p>
-      ) : (
-        <>
+      ) : panelOpen ? (
+        <div className="panel-body">
           <div className="panel-heading">
-            <h2>
-              <button
-                type="button"
-                className="panel-toggle"
-                aria-expanded={panelOpen}
-                onClick={() => setPanelOpen((open) => !open)}
-              >
-                <svg className="fold-caret" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M6 3.5 L12 8 L6 12.5 Z" />
-                </svg>
-                {flagSrc ? (
-                  <img
-                    className="place-flag"
-                    src={flagSrc}
-                    alt=""
-                    onError={() => setFailedFlag(flagSrc)}
-                  />
-                ) : null}
-                <span className="place-name" ref={nameRef}>
-                  {placeLabel}
-                </span>
-              </button>
+            <h2 className="place-title">
+              {flagSrc ? (
+                <img
+                  className="place-flag"
+                  src={flagSrc}
+                  alt=""
+                  onError={() => setFailedFlag(flagSrc)}
+                />
+              ) : null}
+              <span className="place-name" ref={nameRef}>
+                {placeLabel}
+              </span>
             </h2>
             <div className="panel-actions">
               {showWorld ? (
@@ -164,8 +166,6 @@ export default function PlacePanel({
             </div>
           </div>
 
-          {panelOpen ? (
-            <>
           {statesStatus === "loading" ? <p className="status">Loading states…</p> : null}
           {statesStatus === "missing" ? (
             <p className="note">This country has no state or province map.</p>
@@ -269,9 +269,23 @@ export default function PlacePanel({
               ) : null}
             </>
           ) : null}
-            </>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="panel-flag"
+          aria-label={placeLabel ? `Show ${placeLabel}` : "Expand panel"}
+          onClick={() => setPanelOpen(true)}
+        >
+          {collapsedFlag ? (
+            <img
+              className="place-flag"
+              src={collapsedFlag}
+              alt=""
+              onError={() => setFailedFlag(collapsedFlag)}
+            />
           ) : null}
-        </>
+        </button>
       )}
     </section>
   );

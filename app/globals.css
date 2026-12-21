@@ -59,6 +59,8 @@ select {
 }
 
 .app {
+  --panel-open: min(360px, calc(100vw - 88px));
+  --panel-collapsed: 56px;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -85,11 +87,12 @@ select {
 
 .address-search input {
   width: 100%;
+  height: 36px;
   border: 1px solid rgba(255, 255, 255, 0.45);
   background: rgba(10, 22, 34, 0.78);
   color: #f7f4ee;
   border-radius: 999px;
-  padding: 10px 44px 10px 16px;
+  padding: 0 44px 0 16px;
   box-shadow: 0 8px 22px rgba(8, 12, 16, 0.28);
 }
 
@@ -175,12 +178,10 @@ select {
   font-weight: 750;
 }
 
-@media (min-width: 800px) {
-  .address-search.shifted {
-    left: calc(28px + min(360px, 100% - 32px));
-    width: min(440px, calc(100% - 44px - min(360px, 100% - 32px)));
-    transform: none;
-  }
+.address-search.shifted {
+  left: 96px;
+  width: min(440px, calc(100% - 196px));
+  transform: none;
 }
 
 .info-button {
@@ -478,11 +479,21 @@ select {
   pointer-events: none;
 }
 
-.continent-name {
+.continent-name,
+.country-name {
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
   text-anchor: middle;
   dominant-baseline: middle;
+}
+
+.country-name {
+  fill: #14384f;
+  stroke: rgba(255, 255, 255, 0.9);
+  font-weight: 650;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .terrain-toggle {
@@ -507,12 +518,31 @@ select {
   border-color: transparent;
 }
 
-.continent-globe {
+.map-nav {
   position: fixed;
-  z-index: 5;
-  top: 18px;
+  z-index: 6;
+  top: 16px;
   left: 16px;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  gap: 4px;
   color: var(--ink);
+}
+
+.back-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-nav .world-tip {
+  right: auto;
+  left: 0;
 }
 
 @media (max-width: 799px) {
@@ -544,7 +574,8 @@ select {
 @media (prefers-color-scheme: dark) {
   .water-label,
   .capital-name,
-  .continent-name {
+  .continent-name,
+  .country-name {
     fill: #e7f4fc;
     stroke: rgba(6, 22, 38, 0.78);
   }
@@ -573,20 +604,77 @@ select {
 .panel {
   position: fixed;
   z-index: 4;
-  left: 12px;
-  right: 12px;
-  bottom: 36px;
-  max-height: min(46vh, 420px);
-  overflow: auto;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--panel-open);
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px 18px 18px;
-  box-shadow: 0 10px 30px rgba(8, 12, 16, 0.28);
+  border-right: 1px solid var(--line);
+  padding: 20px 18px 18px;
 }
 
 .panel.collapsed {
-  overflow: visible;
+  width: var(--panel-collapsed);
+  align-items: center;
+  padding: 16px 8px;
+}
+
+.panel-body {
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+.panel-collapse {
+  position: absolute;
+  top: 50%;
+  right: -14px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: var(--panel);
+  color: var(--ink);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.panel-collapse svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.panel-flag {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.place-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 1.15rem;
 }
 
 .panel h2,
@@ -608,6 +696,7 @@ select {
 }
 
 .news-heading {
+  position: relative;
   margin-bottom: 8px;
 }
 
@@ -621,13 +710,12 @@ select {
   flex: 1;
 }
 
-.panel-toggle,
 .news-toggle {
   display: flex;
   align-items: center;
-  width: 100%;
+  width: auto;
   min-width: 0;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -637,11 +725,6 @@ select {
   font-weight: 700;
   text-align: left;
   cursor: pointer;
-}
-
-.news-toggle {
-  width: auto;
-  gap: 6px;
 }
 
 .fold-caret {
@@ -662,6 +745,11 @@ select {
   box-shadow: 0 0 0 1px var(--line);
 }
 
+.panel-flag .place-flag {
+  height: 22px;
+  max-width: 36px;
+}
+
 .place-name {
   min-width: 0;
   overflow: hidden;
@@ -670,7 +758,6 @@ select {
   line-height: 1.2;
 }
 
-.panel-toggle[aria-expanded="true"] .fold-caret,
 .news-toggle[aria-expanded="true"] .fold-caret {
   transform: rotate(90deg);
 }
@@ -687,7 +774,7 @@ select {
 }
 
 .news-info {
-  position: relative;
+  position: static;
   display: grid;
   place-items: center;
   width: 16px;
@@ -711,7 +798,7 @@ select {
   left: 0;
   z-index: 5;
   width: max-content;
-  max-width: min(280px, calc(100vw - 64px));
+  max-width: 100%;
   padding: 4px 8px;
   border-radius: 8px;
   background: rgba(28, 36, 48, 0.92);
@@ -858,13 +945,64 @@ select {
   cursor: pointer;
 }
 
-@media (min-width: 800px) {
-  .panel {
-    top: 16px;
-    bottom: auto;
-    right: auto;
-    width: min(360px, calc(100% - 32px));
-    max-height: calc(100vh - 88px);
+.app:has(.panel) .map-frame {
+  left: var(--panel-open);
+}
+
+.app:has(.panel.collapsed) .map-frame {
+  left: var(--panel-collapsed);
+}
+
+.app:has(.panel) .map-nav {
+  left: calc(var(--panel-open) + 16px);
+}
+
+.app:has(.panel.collapsed) .map-nav {
+  left: calc(var(--panel-collapsed) + 16px);
+}
+
+.app:has(.panel) .address-search.shifted {
+  left: calc(var(--panel-open) + 96px);
+  width: min(440px, calc(100% - var(--panel-open) - 196px));
+}
+
+.app:has(.panel.collapsed) .address-search.shifted {
+  left: calc(var(--panel-collapsed) + 96px);
+  width: min(440px, calc(100% - var(--panel-collapsed) - 196px));
+}
+
+.app:has(.panel) .info-button {
+  left: calc(50% + var(--panel-open) / 2);
+}
+
+.app:has(.panel.collapsed) .info-button {
+  left: calc(50% + var(--panel-collapsed) / 2);
+}
+
+@media (max-width: 799px) {
+  .app {
+    --panel-open: calc(100vw - 44px);
   }
 
+  .app:has(.panel:not(.collapsed)) .map-frame {
+    left: 0;
+  }
+
+  .app:has(.panel.collapsed) .address-search.shifted {
+    top: 60px;
+    left: calc(var(--panel-collapsed) + 12px);
+    width: calc(100% - var(--panel-collapsed) - 24px);
+  }
+
+  .app:has(.panel:not(.collapsed)) .map-nav,
+  .app:has(.panel:not(.collapsed)) .address-search,
+  .app:has(.panel:not(.collapsed)) .terrain-toggle,
+  .app:has(.panel:not(.collapsed)) .distant-areas,
+  .app:has(.panel:not(.collapsed)) .info-button {
+    display: none;
+  }
+
+  .app:has(.panel.collapsed) .distant-areas {
+    left: calc(var(--panel-collapsed) + 12px);
+  }
 }

@@ -4,9 +4,12 @@ import {
   Marker,
   createCoordinates,
   useMapContext,
-  useZoomPanContext,
 } from "@vnedyalk0v/react19-simple-maps";
+import { geoCentroid } from "d3-geo";
+import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { useEffect, useMemo, useState } from "react";
+import { useSettledZoom } from "@/components/useSettledZoom";
+import { isLargeLake, waterTouchesLand } from "@/lib/lakes";
 
 export type WaterLabel = {
   name: string;
@@ -30,20 +33,32 @@ type Capital = {
   iso2: string;
 };
 
+type LakeProperties = { name?: string; min?: number };
+
 type WaterLabelsProps = {
-  scope: "oceans" | "lakes";
+  scope: "oceans" | "lakes" | "zoom";
   countryIso: string | null;
-  continentIsos: Set<string> | null;
+  lands: Feature<Geometry>[] | null;
 };
 
 function isOcean(label: WaterLabel) {
   return label.min <= 1.5;
 }
 
-function isLargeLake(label: WaterLabel) {
-  if (label.name === "Caspian Sea" || label.name === "Aral Sea" || label.name === "Great Salt Lake" || label.name === "Lago Titicaca") return true;
-  if (label.min > 3 || label.name === "Lake St. Clair" || label.name === "McLeod Bay") return false;
-  return !/\b(sea|gulf|bay|strait|channel|ocean|sound|passage|bight)\b/i.test(label.name);
+function lakeForLabel(label: WaterLabel, lakes: Feature<Geometry, LakeProperties>[]) {
+  const matches = lakes.filter((lake) => lake.properties?.name === label.name);
+  if (matches.length <= 1) return matches[0] ?? null;
+  let best: Feature<Geometry, LakeProperties> | null = null;
+  let bestGap = Infinity;
+  for (const lake of matches) {
+    const [longitude, latitude] = geoCentroid(lake);
+    const gap = Math.hypot(longitude - label.longitude, latitude - label.latitude);
+    if (gap < bestGap) {
+      best = lake;
+      bestGap = gap;
+    }
+  }
+  return best;
 }
 
 function oceanShift(
@@ -93,12 +108,14 @@ function hitsLabel(x: number, y: number, name: string, others: { x: number; y: n
   });
 }
 
-export default function WaterLabels({ scope, countryIso, continentIsos }: WaterLabelsProps) {
+export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsProps) {
   const { projection, width, height } = useMapContext();
-  const { x, y, k } = useZoomPanContext();
+  const { live, settled } = useSettledZoom();
+  const { x, y, k } = settled;
   const [labels, setLabels] = useState<WaterLabel[]>([]);
   const [continents, setContinents] = useState<ContinentLabel[]>([]);
   const [capitals, setCapitals] = useState<Capital[]>([]);
+  const [lakes, setLakes] = useState<Feature<Geometry, LakeProperties>[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -115,23 +132,47 @@ export default function WaterLabels({ scope, countryIso, continentIsos }: WaterL
         if (!response.ok) throw new Error("capitals");
         return response.json();
       }),
+      fetch("/geo/lakes.json", { signal: controller.signal }).then((response) => {
+        if (!response.ok) throw new Error("lakes");
+        return response.json();
+      }),
     ])
-      .then(([water, continentLabels, capitalLabels]: [WaterLabel[], ContinentLabel[], Capital[]]) => {
+      .then(([water, continentLabels, capitalLabels, lakeCollection]: [WaterLabel[], ContinentLabel[], Capital[], FeatureCollection<Geometry, LakeProperties>]) => {
         setLabels(water);
         setContinents(continentLabels);
         setCapitals(capitalLabels);
+        setLakes(lakeCollection.features);
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setLabels([]);
         setContinents([]);
         setCapitals([]);
+        setLakes([]);
       });
     return () => controller.abort();
   }, []);
 
+  const chosen = useMemo(
+    () =>
+      labels.filter((label) => {
+        if (scope === "oceans") return isOcean(label);
+        if (scope === "zoom") {
+          const lake = lakeForLabel(label, lakes);
+          if (!lake) return true;
+          if (!isLargeLake(label.name, label.min)) return false;
+          if (!lands) return true;
+          return waterTouchesLand(lake, lands);
+        }
+        if (!lands || !isLargeLake(label.name, label.min)) return false;
+        const lake = lakeForLabel(label, lakes);
+        return lake ? waterTouchesLand(lake, lands) : false;
+      }),
+    [labels, lakes, lands, scope],
+  );
+
   const visible = useMemo(() => {
-    const zoom = Math.log2((2 * Math.PI * projection.scale() * k) / 256);
+    const zoom = scope === "zoom" ? k : Math.log2((2 * Math.PI * projection.scale() * k) / 256);
     const project = (longitude: number, latitude: number) => {
       const point = projection([longitude, latitude]);
       if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
@@ -142,15 +183,10 @@ export default function WaterLabels({ scope, countryIso, continentIsos }: WaterL
       if (screenX < marginX || screenY < marginY || screenX > width - marginX || screenY > height - marginY) return null;
       return [screenX, screenY] as [number, number];
     };
-    const chosen = labels.filter((label) => (scope === "oceans" ? isOcean(label) : isLargeLake(label)));
     const anchors =
-      scope === "oceans"
-        ? continents
-        : capitals.filter((capital) => {
-            if (countryIso) return capital.iso2 === countryIso;
-            if (continentIsos) return capital.kind === "country" && continentIsos.has(capital.iso2);
-            return false;
-          });
+      scope === "lakes"
+        ? capitals.filter((capital) => countryIso !== null && capital.iso2 === countryIso && capital.kind === "country")
+        : continents;
     const reserved = anchors
       .map((item) => {
         const point = project(item.longitude, item.latitude);
@@ -159,7 +195,7 @@ export default function WaterLabels({ scope, countryIso, continentIsos }: WaterL
       })
       .filter((item): item is { x: number; y: number; name: string } => item !== null);
     return placedLabels(chosen, project, zoom, reserved);
-  }, [capitals, continentIsos, continents, countryIso, height, k, labels, projection, scope, width, x, y]);
+  }, [capitals, chosen, continents, countryIso, height, k, projection, scope, width, x, y]);
 
   return (
     <g className="water-labels" aria-hidden="true">
@@ -171,8 +207,8 @@ export default function WaterLabels({ scope, countryIso, continentIsos }: WaterL
         >
           <text
             className={item.label.min <= 1.5 ? "water-label ocean" : "water-label"}
-            dy={item.shift / k + oceanShift(item.label, projection, x, y, k, width)}
-            style={{ fontSize: (item.label.min <= 1.5 ? 15 : 12) / k, strokeWidth: 3 / k }}
+            dy={item.shift / live.k + oceanShift(item.label, projection, live.x, live.y, live.k, width)}
+            style={{ fontSize: (item.label.min <= 1.5 ? 15 : 12) / live.k, strokeWidth: 3 / live.k }}
           >
             {item.label.name}
           </text>

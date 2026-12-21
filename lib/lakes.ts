@@ -1,0 +1,48 @@
+import { geoBounds, geoCentroid, geoContains } from "d3-geo";
+import type { Feature, Geometry, Position } from "geojson";
+
+export function isLargeLake(name: string, min: number): boolean {
+  if (name === "Caspian Sea" || name === "Aral Sea" || name === "Great Salt Lake" || name === "Lago Titicaca") return true;
+  if (min > 3 || name === "Lake St. Clair" || name === "McLeod Bay") return false;
+  return !/\b(sea|gulf|bay|strait|channel|ocean|sound|passage|bight)\b/i.test(name);
+}
+
+function positions(geometry: Geometry | null | undefined, out: Position[] = []): Position[] {
+  if (!geometry) return out;
+  if (geometry.type === "Polygon") {
+    for (const ring of geometry.coordinates) out.push(...ring);
+  } else if (geometry.type === "MultiPolygon") {
+    for (const polygon of geometry.coordinates) {
+      for (const ring of polygon) out.push(...ring);
+    }
+  }
+  return out;
+}
+
+function boxesOverlap(water: Feature<Geometry>, land: Feature<Geometry>): boolean {
+  const waterBox = geoBounds(water);
+  const landBox = geoBounds(land);
+  return waterBox[0][0] <= landBox[1][0] && waterBox[1][0] >= landBox[0][0] && waterBox[0][1] <= landBox[1][1] && waterBox[1][1] >= landBox[0][1];
+}
+
+function sample(points: Position[], limit: number): Position[] {
+  if (points.length <= limit) return points;
+  const step = Math.ceil(points.length / limit);
+  const picked: Position[] = [];
+  for (let index = 0; index < points.length; index += step) picked.push(points[index]);
+  return picked;
+}
+
+export function waterTouchesLand(water: Feature<Geometry>, lands: Feature<Geometry>[]): boolean {
+  if (lands.length === 0) return false;
+  const waterPoints = sample(positions(water.geometry), 80);
+  const centroid = geoCentroid(water);
+  for (const land of lands) {
+    if (!land.geometry || !boxesOverlap(water, land)) continue;
+    if (Number.isFinite(centroid[0]) && Number.isFinite(centroid[1]) && geoContains(land, centroid)) return true;
+    if (waterPoints.some((point) => geoContains(land, point))) return true;
+    const landPoints = sample(positions(land.geometry), 120);
+    if (landPoints.some((point) => geoContains(water, point))) return true;
+  }
+  return false;
+}

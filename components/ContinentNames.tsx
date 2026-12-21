@@ -1,6 +1,7 @@
 "use client";
 
-import { Marker, createCoordinates, useMapContext, useZoomPanContext } from "@vnedyalk0v/react19-simple-maps";
+import { Marker, createCoordinates, useMapContext } from "@vnedyalk0v/react19-simple-maps";
+import { useSettledZoom } from "@/components/useSettledZoom";
 import { useEffect, useMemo, useState } from "react";
 
 type ContinentLabel = {
@@ -11,7 +12,8 @@ type ContinentLabel = {
 
 export default function ContinentNames() {
   const { projection, width, height } = useMapContext();
-  const { x, y, k } = useZoomPanContext();
+  const { live, settled } = useSettledZoom();
+  const { x, y, k } = settled;
   const [labels, setLabels] = useState<ContinentLabel[]>([]);
 
   useEffect(() => {
@@ -63,7 +65,7 @@ export default function ContinentNames() {
     <g className="continent-names" pointerEvents="none">
       {placed.map((item) => (
         <Marker key={item.label.name} coordinates={createCoordinates(item.label.longitude, item.label.latitude)}>
-          <text className="continent-name" dy={item.dy} style={{ fontSize: 22 / k, strokeWidth: 4 / k }}>
+          <text className="continent-name" dy={item.dy} style={{ fontSize: 22 / live.k, strokeWidth: 4 / live.k }}>
             {item.label.name}
           </text>
         </Marker>

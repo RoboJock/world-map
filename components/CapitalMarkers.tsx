@@ -1,7 +1,10 @@
 "use client";
 
-import { Marker, createCoordinates, useMapContext, useZoomPanContext } from "@vnedyalk0v/react19-simple-maps";
+import { Marker, createCoordinates, useMapContext } from "@vnedyalk0v/react19-simple-maps";
+import { geoContains } from "d3-geo";
+import type { Feature, Geometry } from "geojson";
 import { useEffect, useMemo, useState } from "react";
+import { useSettledZoom } from "@/components/useSettledZoom";
 
 type Capital = {
   name: string;
@@ -14,11 +17,13 @@ type Capital = {
 type CapitalMarkersProps = {
   countryIso: string | null;
   continentIsos: Set<string> | null;
+  selectedState: Feature<Geometry> | null;
 };
 
-export default function CapitalMarkers({ countryIso, continentIsos }: CapitalMarkersProps) {
+export default function CapitalMarkers({ countryIso, continentIsos, selectedState }: CapitalMarkersProps) {
   const { projection, width, height } = useMapContext();
-  const { x, y, k } = useZoomPanContext();
+  const { live, settled } = useSettledZoom();
+  const { x, y, k } = settled;
   const [capitals, setCapitals] = useState<Capital[]>([]);
 
   useEffect(() => {
@@ -38,7 +43,11 @@ export default function CapitalMarkers({ countryIso, continentIsos }: CapitalMar
 
   const visible = useMemo(() => {
     const chosen = capitals.filter((capital) => {
-      if (countryIso) return capital.iso2 === countryIso && (capital.kind === "region" || capital.kind === "country");
+      if (countryIso) {
+        if (capital.iso2 !== countryIso) return false;
+        if (capital.kind === "country") return true;
+        return Boolean(selectedState && geoContains(selectedState, [capital.longitude, capital.latitude]));
+      }
       if (continentIsos) return capital.kind === "country" && continentIsos.has(capital.iso2);
       return false;
     });
@@ -60,7 +69,7 @@ export default function CapitalMarkers({ countryIso, continentIsos }: CapitalMar
       if (!crowded) placed.push({ capital, x: textX, y: screenY });
     }
     return placed.map((item) => item.capital);
-  }, [capitals, continentIsos, countryIso, height, k, projection, width, x, y]);
+  }, [capitals, continentIsos, countryIso, height, k, projection, selectedState, width, x, y]);
 
   return (
     <g className="capitals" pointerEvents="none">
@@ -68,10 +77,10 @@ export default function CapitalMarkers({ countryIso, continentIsos }: CapitalMar
         <Marker key={`${capital.kind}:${capital.iso2}:${capital.name}`} coordinates={createCoordinates(capital.longitude, capital.latitude)}>
           <circle
             className={capital.kind === "country" ? "capital-dot country" : "capital-dot"}
-            r={(capital.kind === "country" ? 3.4 : 2.6) / k}
-            style={{ strokeWidth: 1.15 / k }}
+            r={(capital.kind === "country" ? 3.4 : 2.6) / live.k}
+            style={{ strokeWidth: 1.15 / live.k }}
           />
-          <text className="capital-name" dx={6 / k} dy="0.32em" style={{ fontSize: 11 / k, strokeWidth: 3 / k }}>
+          <text className="capital-name" dx={6 / live.k} dy="0.32em" style={{ fontSize: 11 / live.k, strokeWidth: 3 / live.k }}>
             {capital.name}
           </text>
         </Marker>
