@@ -18,6 +18,7 @@ import { geoArea, geoBounds, geoCentroid } from "d3-geo";
 import type { Polygon } from "geojson";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import dynamic from "next/dynamic";
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
 import CapitalMarkers from "@/components/CapitalMarkers";
@@ -32,6 +33,17 @@ import { SettledZoom } from "@/components/useSettledZoom";
 import WorldCopies, { wrapLongitude } from "@/components/WorldCopies";
 import { terrainBounds, useTerrainSource, type TerrainSource } from "@/components/useTerrain";
 import { fitMercator, fitWorld, mercatorPanBounds, splitFeatures, splitNearby } from "@/lib/fitMap";
+
+const loadStreetMap = () => import("@/components/StreetMap");
+const StreetMap = dynamic(loadStreetMap, { ssr: false });
+
+const svgMaxZoom = 24;
+
+// Zoom above svgMaxZoom belongs to the street map. MapLibre counts zoom in
+// 512-pixel tiles, so the two scales meet where the projected worlds match.
+function streetBaseZoom(worldScale: number): number {
+  return Math.log2((2 * Math.PI * worldScale * svgMaxZoom) / 512);
+}
 
 export type MapCamera = {
   center: Coordinates;
@@ -68,6 +80,9 @@ type MapCanvasProps = {
   onVisibleCountries: (isos: string[]) => void;
   onCountry: (feature: Feature<Geometry>, point: Coordinates | null) => void;
   onState: (feature: Feature<Geometry>, point: Coordinates | null) => void;
+  streetMarker: { longitude: number; latitude: number } | null;
+  onStreetPick: (longitude: number, latitude: number) => void;
+  darkMode: boolean;
 };
 
 type MapSize = {
@@ -642,6 +657,9 @@ export default function MapCanvas({
   onVisibleCountries,
   onCountry,
   onState,
+  streetMarker,
+  onStreetPick,
+  darkMode,
 }: MapCanvasProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<HTMLParagraphElement>(null);
@@ -741,7 +759,7 @@ export default function MapCanvas({
     if (focus.kind === "point") {
       onCamera({
         center: createCoordinates(focus.longitude, focus.latitude),
-        zoom: Math.min(12, Math.max(6, zoomRef.current)),
+        zoom: zoomRef.current > svgMaxZoom ? zoomRef.current : Math.min(12, Math.max(6, zoomRef.current)),
       });
       return;
     }
@@ -804,10 +822,53 @@ export default function MapCanvas({
 
   const viewCenter = camera?.center ?? fitted?.center;
   const viewZoom = camera?.zoom ?? 1;
+  const streetsAllowed = !hideNames;
+  const streetMode = streetsAllowed && viewZoom > svgMaxZoom && Boolean(fitted);
+  const [streetMounted, setStreetMounted] = useState(false);
+  const svgZoom = Math.min(viewZoom, svgMaxZoom);
+  const baseZoom = fitted ? streetBaseZoom(fitted.scale) : 0;
+  const liveCenterRef = useRef<Coordinates | undefined>(viewCenter);
+  liveCenterRef.current = viewCenter;
+  const streetRef = useRef({ allowed: streetsAllowed, on: streetMode, onCamera });
+  streetRef.current = { allowed: streetsAllowed, on: streetMode, onCamera };
 
   useEffect(() => {
     rememberZoom(viewZoom, true);
   }, [camera, focus?.token, viewZoom]);
+
+  useEffect(() => {
+    if (viewZoom > 16) void loadStreetMap();
+  }, [viewZoom]);
+
+  useEffect(() => {
+    if (!streetsAllowed) {
+      setStreetMounted(false);
+      return;
+    }
+    if (streetMode || viewZoom > 18) setStreetMounted(true);
+    else if (viewZoom < 14) setStreetMounted(false);
+  }, [streetMode, streetsAllowed, viewZoom]);
+
+  useEffect(() => {
+    if (streetMode && hoverRef.current) hoverRef.current.hidden = true;
+  }, [streetMode]);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const enterStreets = (event: WheelEvent) => {
+      const street = streetRef.current;
+      const center = liveCenterRef.current;
+      if (street.on || !street.allowed || !center || event.deltaY >= 0) return;
+      if (zoomRef.current < svgMaxZoom - 0.1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      street.on = true;
+      street.onCamera({ center, zoom: svgMaxZoom + 0.02 });
+    };
+    frame.addEventListener("wheel", enterStreets, { capture: true, passive: false });
+    return () => frame.removeEventListener("wheel", enterStreets, { capture: true });
+  }, []);
 
   return (
     <div
@@ -827,19 +888,22 @@ export default function MapCanvas({
         >
           <ZoomableGroup
             center={viewCenter}
-            zoom={viewZoom}
+            zoom={svgZoom}
             minZoom={1}
-            maxZoom={24}
+            maxZoom={svgMaxZoom}
             translateExtent={createTranslateExtent(
               createCoordinates(-size.width * 40, panBounds.north),
               createCoordinates(size.width * 41, panBounds.south),
             )}
             onMoveStart={() => setMoving(true)}
             onMove={(position) => {
+              if (streetRef.current.on) return;
+              liveCenterRef.current = position.coordinates;
               if (Number.isFinite(position.zoom) && position.zoom !== zoomRef.current) rememberZoom(position.zoom);
             }}
             onMoveEnd={(position) => {
               setMoving(false);
+              if (streetRef.current.on) return;
               rememberZoom(position.zoom, true);
               const longitude = wrapLongitude(position.coordinates[0]);
               const latitude = Math.max(-85, Math.min(85, position.coordinates[1]));
@@ -880,6 +944,30 @@ export default function MapCanvas({
       ) : (
         <p className="status map-status">Loading map…</p>
       )}
+      {streetMounted && viewCenter && fitted ? (
+        <StreetMap
+          longitude={viewCenter[0]}
+          latitude={viewCenter[1]}
+          zoom={streetMode ? baseZoom + Math.log2(viewZoom / svgMaxZoom) : baseZoom}
+          exitZoom={baseZoom}
+          marker={streetMode ? streetMarker : null}
+          visible={streetMode}
+          dark={darkMode}
+          onMove={(longitude, latitude, zoom) =>
+            onCamera({
+              center: createCoordinates(longitude, latitude),
+              zoom: svgMaxZoom * 2 ** (zoom - baseZoom),
+            })
+          }
+          onExit={(longitude, latitude, zoom) =>
+            onCamera({
+              center: createCoordinates(longitude, latitude),
+              zoom: Math.min(svgMaxZoom, svgMaxZoom * 2 ** (zoom - baseZoom)),
+            })
+          }
+          onPick={onStreetPick}
+        />
+      ) : null}
       <p className="hover-label" ref={hoverRef} hidden />
     </div>
   );

@@ -67,7 +67,12 @@ export async function searchAddresses(query: string, signal?: AbortSignal): Prom
   return hits;
 }
 
-export async function reverseAddress(latitude: number, longitude: number, signal?: AbortSignal): Promise<AddressHit | null> {
+export async function reverseAddress(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+  fullAddress = false,
+): Promise<AddressHit | null> {
   const url = new URL("https://photon.komoot.io/reverse");
   url.searchParams.set("lat", latitude.toFixed(5));
   url.searchParams.set("lon", longitude.toFixed(5));
@@ -83,7 +88,7 @@ export async function reverseAddress(latitude: number, longitude: number, signal
     return [
       {
         id: `${properties.osm_id ?? index}:${latitude.toFixed(5)},${longitude.toFixed(5)}`,
-        label: reverseLabel(properties),
+        label: fullAddress ? addressLabel(properties) : reverseLabel(properties),
         country: properties.country || "",
         iso2: /^[A-Z]{2}$/.test(iso2) ? iso2 : "",
         region: properties.state || null,

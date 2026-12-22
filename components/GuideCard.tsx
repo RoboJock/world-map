@@ -25,6 +25,7 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
           <li>When the continents are showing, hover over a continent to see its name, then click it to zoom in.</li>
           <li>Hover over a country to see its name, then click on it to view it&apos;s information.</li>
           <li>Zoom in further to see countries&apos; smaller parts. After a country is selected, that closer zoom also shows capital cities and large bodies of water.</li>
+          <li>Keep zooming past the closest map view to see cities and streets. Click a street to see that place in the side panel.</li>
           <li>The side panel shows only the last place you clicked.</li>
           <li>Turn on Terrain to see the land&apos;s highs and lows.</li>
           <li>Search an address to see the weather there and news from that country.</li>
@@ -83,6 +84,17 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
                     Photon
                   </a>{" "}
                   and OpenStreetMap.
+                </p>
+                <p>
+                  The street map comes from{" "}
+                  <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">
+                    OpenFreeMap
+                  </a>
+                  , built on map data from{" "}
+                  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                    OpenStreetMap
+                  </a>{" "}
+                  contributors.
                 </p>
                 <p>
                   Country flags, and flags of the 50 United States, come from{" "}

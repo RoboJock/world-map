@@ -13,7 +13,7 @@ import MapCanvas, { type MapCamera, type MapFocus } from "@/components/MapCanvas
 import type { PlaceHighlightTarget } from "@/components/PlaceHighlight";
 import PlacePanel from "@/components/PlacePanel";
 import { globePath } from "@/components/globeIcon";
-import type { AddressHit } from "@/lib/geocode";
+import { reverseAddress, type AddressHit } from "@/lib/geocode";
 import {
   continentChoices,
   countryChoices,
@@ -98,6 +98,7 @@ export default function WorldApp() {
   const [mapZoomed, setMapZoomed] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const focusToken = useRef(0);
+  const streetPickAbort = useRef<AbortController | null>(null);
   const [stateIndex, setStateIndex] = useState<Set<string>>(new Set());
   const [mapReady, setMapReady] = useState<"loading" | "ready" | "error">("loading");
   const [country, setCountry] = useState<CountrySelection | null>(null);
@@ -112,7 +113,8 @@ export default function WorldApp() {
   const [placeTime, setPlaceTime] = useState<Load<string>>({ status: "idle" });
   const [headlines, setHeadlines] = useState<Load<Headline[]>>({ status: "idle" });
   const [language, setLanguage] = useState("English");
-  const [unit, setUnit] = useState<"C" | "F">("C");
+  const [unit, setUnit] = useState<"C" | "F">("F");
+  const [darkMode, setDarkMode] = useState(true);
   const [savedSkip, setSavedSkip] = useState(false);
   const [skipChecked, setSkipChecked] = useState(false);
   const [welcomeKnown, setWelcomeKnown] = useState(false);
@@ -151,6 +153,10 @@ export default function WorldApp() {
     }
     setWelcomeKnown(true);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? "dark" : "light";
+  }, [darkMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -652,7 +658,7 @@ export default function WorldApp() {
     requestFocus({ kind: "world", token: focusTokenNext() });
   }
 
-  function onAddress(hit: AddressHit) {
+  function showAddress(hit: AddressHit) {
     rememberView();
     stateWeatherToken.current += 1;
     const countryId = hit.kind === "country" ? hit.id.replace("random:country:", "") : "";
@@ -667,9 +673,27 @@ export default function WorldApp() {
     requestTimeZone({ latitude: hit.latitude, longitude: hit.longitude });
     loadHeadlines(hit.iso2);
     loadStates(hit.iso2);
+    return countryId;
+  }
+
+  function onAddress(hit: AddressHit) {
+    const countryId = showAddress(hit);
     const shape = hit.kind === "country" ? countryFeature(countryId) : null;
     if (shape) requestFocus({ kind: "country", feature: shape, token: focusTokenNext() });
     else requestFocus({ kind: "point", longitude: hit.longitude, latitude: hit.latitude, token: focusTokenNext() });
+  }
+
+  async function onStreetPick(longitude: number, latitude: number) {
+    streetPickAbort.current?.abort();
+    const controller = new AbortController();
+    streetPickAbort.current = controller;
+    try {
+      const hit = await reverseAddress(latitude, longitude, controller.signal, true);
+      if (controller.signal.aborted || !hit) return;
+      showAddress(hit);
+    } catch {
+      // A failed lookup leaves the panel as it was.
+    }
   }
 
   function onWorld() {
@@ -718,6 +742,13 @@ export default function WorldApp() {
     if (address.kind === "lake") return { kind: "lake", name: address.label };
     return { kind: "mountain", latitude: address.latitude, longitude: address.longitude };
   }, [address, guessTarget, guessing, world]);
+  const streetMarker = useMemo(
+    () =>
+      address && address.kind !== "country"
+        ? { longitude: address.longitude, latitude: address.latitude }
+        : null,
+    [address],
+  );
 
   return (
     <div className="app">
@@ -746,6 +777,9 @@ export default function WorldApp() {
           onVisibleCountries={ensureVisibleStates}
           onCountry={onCountry}
           onState={onState}
+          streetMarker={streetMarker}
+          onStreetPick={onStreetPick}
+          darkMode={darkMode}
         />
       )}
       {showGuide || guessing ? null : <AddressSearch shifted={Boolean(country)} onSelect={onAddress} />}
@@ -801,6 +835,15 @@ export default function WorldApp() {
             onClick={() => setTerrain((current) => !current)}
           >
             Terrain
+          </button>
+          <button
+            type="button"
+            className={darkMode ? "terrain-toggle" : "terrain-toggle on"}
+            aria-pressed={!darkMode}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            onClick={() => setDarkMode((current) => !current)}
+          >
+            {darkMode ? "Light" : "Dark"}
           </button>
         </div>
       )}

@@ -13,6 +13,7 @@
   "dependencies": {
     "@vnedyalk0v/react19-simple-maps": "^2.0.12",
     "d3-geo": "^3.1.2",
+    "maplibre-gl": "^6.23.1",
     "next": "15.5.31",
     "react": "19.1.0",
     "react-dom": "19.1.0",
