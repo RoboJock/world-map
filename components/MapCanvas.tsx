@@ -4,10 +4,8 @@ import {
   ComposableMap,
   Geographies,
   Geography,
-  Graticule,
   ZoomableGroup,
   createCoordinates,
-  createGraticuleStep,
   createTranslateExtent,
   getGeographyCentroid,
   useMapContext,
@@ -27,6 +25,7 @@ import CountryNames from "@/components/CountryNames";
 import LakeShapes from "@/components/LakeShapes";
 import NightShade from "@/components/NightShade";
 import Equator from "@/components/Equator";
+import MapGraticule from "@/components/MapGraticule";
 import PlaceHighlight, { type PlaceHighlightTarget } from "@/components/PlaceHighlight";
 import WaterLabels from "@/components/WaterLabels";
 import { SettledZoom } from "@/components/useSettledZoom";
@@ -451,7 +450,7 @@ const MapScene = memo(function MapScene({
       {(copy) => (
         <SettledZoom>
           <>
-            <Graticule className="graticule" step={createGraticuleStep(20, 20)} />
+            <MapGraticule />
             <Geographies geography={copyWorld}>
               {({ geographies }) => (
                 <>

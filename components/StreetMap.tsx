@@ -103,6 +103,7 @@ export default function StreetMap({
       credits.classList.remove("maplibregl-compact-show");
       map.off("styledata", collapseCredits);
     };
+    map.on("load", collapseCredits);
     map.on("styledata", collapseCredits);
 
     return () => {
@@ -148,6 +149,9 @@ export default function StreetMap({
 
   useEffect(() => {
     if (visible) exitedRef.current = false;
+    if (!visible) return;
+    const credits = holderRef.current?.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show");
+    credits?.classList.remove("maplibregl-compact-show");
   }, [visible]);
 
   useEffect(() => {

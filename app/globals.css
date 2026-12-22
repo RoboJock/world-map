@@ -1,23 +1,4 @@
 :root {
-  --bg: #f3efe6;
-  --ink: #1c2430;
-  --muted: #5c6570;
-  --panel: #fffdf8;
-  --line: #d9d1c3;
-  --sea: #8ec8e6;
-  --sea-deep: #5ea4cb;
-  --land: #d5e3b4;
-  --border: #f4f1e6;
-  --country-border: #f7f4ea;
-  --state-border: rgba(244, 241, 230, 0.55);
-  --graticule: rgba(255, 255, 255, 0.55);
-  --hover: #f0d48a;
-  --selected: #7eae56;
-  --selected-ink: #f7fffc;
-  color-scheme: light;
-}
-
-html[data-theme="dark"] {
   --bg: #12171c;
   --ink: #e7e1d6;
   --muted: #b3b8be;
@@ -34,6 +15,25 @@ html[data-theme="dark"] {
   --selected: #8fbf62;
   --selected-ink: #10211c;
   color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg: #f3efe6;
+  --ink: #1c2430;
+  --muted: #5c6570;
+  --panel: #fffdf8;
+  --line: #d9d1c3;
+  --sea: #8ec8e6;
+  --sea-deep: #5ea4cb;
+  --land: #d5e3b4;
+  --border: #f4f1e6;
+  --country-border: #f7f4ea;
+  --state-border: rgba(244, 241, 230, 0.55);
+  --graticule: rgba(255, 255, 255, 0.55);
+  --hover: #f0d48a;
+  --selected: #7eae56;
+  --selected-ink: #f7fffc;
+  color-scheme: light;
 }
 
 * {
@@ -662,6 +662,8 @@ select {
 }
 
 .street-map .maplibregl-ctrl-bottom-right {
+  position: absolute;
+  z-index: 2;
   bottom: 6px;
   right: 6px;
 }
@@ -723,8 +725,8 @@ select {
 
 .capital-name,
 .continent-name {
-  fill: #14384f;
-  stroke: rgba(255, 255, 255, 0.9);
+  fill: #e7f4fc;
+  stroke: rgba(6, 22, 38, 0.78);
   font-family: "Segoe UI", system-ui, sans-serif;
   font-weight: 650;
   paint-order: stroke;
@@ -741,8 +743,8 @@ select {
 }
 
 .country-name {
-  fill: #14384f;
-  stroke: rgba(255, 255, 255, 0.9);
+  fill: #e7f4fc;
+  stroke: rgba(6, 22, 38, 0.78);
   font-weight: 650;
   paint-order: stroke;
   stroke-linejoin: round;
@@ -761,12 +763,12 @@ select {
 }
 
 .equator-line-halo {
-  stroke: rgba(8, 18, 28, 0.7);
+  stroke: rgba(4, 12, 20, 0.92);
   stroke-width: 2.2;
 }
 
 .equator-line {
-  stroke: #ffe14a;
+  stroke: #ffe56a;
   stroke-width: 1.15;
 }
 
@@ -807,6 +809,27 @@ select {
   border-color: transparent;
 }
 
+.theme-toggle {
+  margin: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(10, 22, 34, 0.78);
+  color: #f7f4ee;
+  box-shadow: 0 8px 22px rgba(8, 12, 16, 0.28);
+  cursor: pointer;
+}
+
+.theme-toggle svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
 .map-nav {
   position: fixed;
   z-index: 6;
@@ -839,7 +862,7 @@ select {
     top: auto;
     right: 12px;
     left: 56px;
-    bottom: 16px;
+    bottom: max(16px, env(safe-area-inset-bottom));
     justify-content: flex-end;
     flex-wrap: wrap;
   }
@@ -848,15 +871,50 @@ select {
     padding: 8px 10px;
   }
 
+  .theme-toggle {
+    width: 34px;
+    height: 34px;
+  }
+
   .guess-panel {
     top: 60px;
     width: calc(100% - 24px);
   }
+
+  .street-map .maplibregl-ctrl-bottom-right {
+    bottom: 108px;
+    right: 8px;
+  }
+
+  .info-button {
+    bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+  }
+
+  .guide-veil {
+    padding: 16px 12px;
+  }
+
+  .map-intro {
+    padding: 18px 16px 0;
+  }
+
+  .map-intro-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 12px -16px 0;
+    padding: 12px 16px 16px;
+    background: var(--panel);
+    box-shadow: 0 -16px 18px var(--panel);
+  }
 }
 
 .water-label {
-  fill: #14384f;
-  stroke: rgba(255, 255, 255, 0.88);
+  fill: #e7f4fc;
+  stroke: rgba(6, 22, 38, 0.78);
   font-family: Georgia, "Times New Roman", serif;
   font-style: italic;
   letter-spacing: 0.03em;
@@ -872,20 +930,24 @@ select {
   letter-spacing: 0.12em;
 }
 
-html[data-theme="dark"] .water-label,
-html[data-theme="dark"] .capital-name,
-html[data-theme="dark"] .continent-name,
-html[data-theme="dark"] .country-name {
-  fill: #e7f4fc;
-  stroke: rgba(6, 22, 38, 0.78);
+html[data-theme="light"] .water-label,
+html[data-theme="light"] .capital-name,
+html[data-theme="light"] .continent-name,
+html[data-theme="light"] .country-name {
+  fill: #14384f;
+  stroke: rgba(255, 255, 255, 0.9);
 }
 
-html[data-theme="dark"] .equator-line-halo {
-  stroke: rgba(4, 12, 20, 0.92);
+html[data-theme="light"] .water-label {
+  stroke: rgba(255, 255, 255, 0.88);
 }
 
-html[data-theme="dark"] .equator-line {
-  stroke: #ffe56a;
+html[data-theme="light"] .equator-line-halo {
+  stroke: rgba(8, 18, 28, 0.7);
+}
+
+html[data-theme="light"] .equator-line {
+  stroke: #ffe14a;
 }
 
 .graticule {

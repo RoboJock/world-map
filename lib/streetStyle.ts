@@ -1,4 +1,4 @@
-import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
 
 const styleUrl = "https://tiles.openfreemap.org/styles/liberty";
 
@@ -173,14 +173,14 @@ function loadBase(): Promise<StyleSpecification> {
 }
 
 type Paint = Record<string, unknown>;
-type Blend = string | unknown[];
+type Blend = string | ExpressionSpecification;
 
 function fadeColor(from: string, to: string): Blend {
   if (from === to) return from;
   return ["interpolate", ["linear"], ["zoom"], streetStart, from, streetEnd, to];
 }
 
-function fadeNumber(from: number, to: number): number | unknown[] {
+function fadeNumber(from: number, to: number): number | ExpressionSpecification {
   if (from === to) return from;
   return ["interpolate", ["linear"], ["zoom"], streetStart, from, streetEnd, to];
 }
