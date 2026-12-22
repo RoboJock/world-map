@@ -17,21 +17,14 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
     <div className="map-veil guide-veil">
       <section className="map-intro" role="dialog" aria-modal="true" aria-labelledby="map-intro-title">
         <h1 id="map-intro-title">World map</h1>
-        <p>Click a place to see a short list of news from that country. Zoom in to see more of the map.</p>
-        <h2>How to use it</h2>
+        <p>Click a place to see weather and news. Zoom in to see more of the map.</p>
+        <h2>How it works</h2>
         <ul>
-          <li>Drag the map to move it. Scroll, or pinch, to zoom.</li>
-          <li>The whole world stays on one map. Zoomed out, you see the continents. Zoom in to see country borders and names.</li>
-          <li>When the continents are showing, hover over a continent to see its name, then click it to zoom in.</li>
-          <li>Hover over a country to see its name, then click on it to view it&apos;s information.</li>
-          <li>Zoom in further to see countries&apos; smaller parts. After a country is selected, that closer zoom also shows capital cities and large bodies of water.</li>
-          <li>Keep zooming past the closest map view to see cities and streets. Click a street to see that place in the side panel.</li>
-          <li>The side panel shows only the last place you clicked.</li>
-          <li>Turn on Terrain to see the land&apos;s highs and lows.</li>
-          <li>Search an address to see the weather there and news from that country.</li>
-          <li>The current temperature and weather are shown when you select a smaller part.</li>
-          <li>Recent news is shown for the selected region.</li>
-          <li>Click on the globe icon at any time to return to the main map screen.</li>
+          <li>Drag to move. Scroll or pinch to zoom.</li>
+          <li>Click a continent, country, or smaller part to zoom in and view it&apos;s information.</li>
+          <li>Keep zooming to see capitals, water, cities, and streets.</li>
+          <li>Use the search bar to find a location more quickly.</li>
+          <li>Terrain view let&apos;s you see mountainous areas. The globe button on the top left returns to the world view.</li>
         </ul>
         {showSources ? (
           <>

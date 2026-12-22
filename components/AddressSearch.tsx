@@ -6,6 +6,7 @@ import { randomPlace } from "@/lib/randomPlace";
 
 type AddressSearchProps = {
   shifted: boolean;
+  areaSelected: boolean;
   onSelect: (hit: AddressHit) => void;
 };
 
@@ -38,7 +39,7 @@ function highlight(label: string, query: string): ReactNode {
   );
 }
 
-export default function AddressSearch({ shifted, onSelect }: AddressSearchProps) {
+export default function AddressSearch({ shifted, areaSelected, onSelect }: AddressSearchProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
   const chosen = useRef("");
@@ -63,6 +64,17 @@ export default function AddressSearch({ shifted, onSelect }: AddressSearchProps)
     setLocateNote("");
     onSelect(hit);
   }
+
+  useEffect(() => {
+    if (areaSelected) return;
+    chosen.current = "";
+    setQuery("");
+    setResults([]);
+    setStatus("idle");
+    setOpen(false);
+    setActiveIndex(-1);
+    setLocateNote("");
+  }, [areaSelected]);
 
   useEffect(() => {
     const text = query.trim();

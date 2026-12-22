@@ -78,9 +78,8 @@ select {
   position: fixed;
   z-index: 5;
   top: 16px;
-  left: 50%;
+  left: 16px;
   width: min(440px, calc(100% - 32px));
-  transform: translateX(-50%);
 }
 
 .address-search form {
@@ -265,8 +264,8 @@ select {
 }
 
 .address-search.shifted {
-  left: 96px;
-  width: min(440px, calc(100% - 196px));
+  left: 60px;
+  width: min(440px, calc(100% - 160px));
   transform: none;
 }
 
@@ -274,9 +273,8 @@ select {
   position: fixed;
   z-index: 5;
   top: 16px;
-  left: 50%;
+  left: 16px;
   width: min(440px, calc(100% - 32px));
-  transform: translateX(-50%);
   padding: 12px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 16px;
@@ -776,9 +774,20 @@ select {
   position: fixed;
   z-index: 5;
   top: 16px;
+  left: calc(16px + min(440px, calc(100% - 32px)) + 8px);
   right: 16px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   gap: 8px;
+}
+
+.app:has(.address-search.shifted) .map-toggles {
+  left: calc(60px + min(440px, calc(100% - 160px)) + 8px);
+}
+
+.app:has(.guess-panel) .map-toggles {
+  left: calc(16px + min(440px, calc(100% - 32px)) + 8px);
 }
 
 .terrain-toggle {
@@ -858,7 +867,9 @@ select {
 }
 
 @media (max-width: 799px) {
-  .map-toggles {
+  .map-toggles,
+  .app:has(.address-search.shifted) .map-toggles,
+  .app:has(.guess-panel) .map-toggles {
     top: auto;
     right: 12px;
     left: 56px;
@@ -878,6 +889,7 @@ select {
 
   .guess-panel {
     top: 60px;
+    left: 12px;
     width: calc(100% - 24px);
   }
 
@@ -1393,13 +1405,37 @@ html[data-theme="light"] .equator-line {
 }
 
 .app:has(.panel) .address-search.shifted {
-  left: calc(var(--panel-open) + 96px);
-  width: min(440px, calc(100% - var(--panel-open) - 196px));
+  left: calc(var(--panel-open) + 60px);
+  width: min(440px, calc(100vw - var(--panel-open) - 60px - 460px));
 }
 
 .app:has(.panel.collapsed) .address-search.shifted {
-  left: calc(var(--panel-collapsed) + 96px);
-  width: min(440px, calc(100% - var(--panel-collapsed) - 196px));
+  left: calc(var(--panel-collapsed) + 60px);
+  width: min(440px, calc(100vw - var(--panel-collapsed) - 60px - 460px));
+}
+
+.app:has(.panel):has(.address-search.shifted) .map-toggles {
+  left: calc(var(--panel-open) + 60px + min(440px, calc(100vw - var(--panel-open) - 60px - 460px)) + 8px);
+}
+
+.app:has(.panel.collapsed):has(.address-search.shifted) .map-toggles {
+  left: calc(var(--panel-collapsed) + 60px + min(440px, calc(100vw - var(--panel-collapsed) - 60px - 460px)) + 8px);
+}
+
+.app:has(.panel) .guess-panel {
+  left: calc(var(--panel-open) + 16px);
+}
+
+.app:has(.panel.collapsed) .guess-panel {
+  left: calc(var(--panel-collapsed) + 16px);
+}
+
+.app:has(.panel):has(.guess-panel) .map-toggles {
+  left: calc(var(--panel-open) + 16px + min(440px, calc(100% - var(--panel-open) - 32px)) + 8px);
+}
+
+.app:has(.panel.collapsed):has(.guess-panel) .map-toggles {
+  left: calc(var(--panel-collapsed) + 16px + min(440px, calc(100% - var(--panel-collapsed) - 32px)) + 8px);
 }
 
 .app:has(.panel) .info-button {
@@ -1423,6 +1459,21 @@ html[data-theme="light"] .equator-line {
     top: 60px;
     left: calc(var(--panel-collapsed) + 12px);
     width: calc(100% - var(--panel-collapsed) - 24px);
+  }
+
+  .app:has(.panel) .map-toggles,
+  .app:has(.panel.collapsed) .map-toggles,
+  .app:has(.panel):has(.address-search.shifted) .map-toggles,
+  .app:has(.panel.collapsed):has(.address-search.shifted) .map-toggles,
+  .app:has(.panel):has(.guess-panel) .map-toggles,
+  .app:has(.panel.collapsed):has(.guess-panel) .map-toggles {
+    left: 56px;
+    right: 12px;
+  }
+
+  .app:has(.panel) .guess-panel,
+  .app:has(.panel.collapsed) .guess-panel {
+    left: 12px;
   }
 
   .app:has(.panel:not(.collapsed)) .map-nav,
