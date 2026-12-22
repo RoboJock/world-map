@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "World map",
+  title: "Terraview",
   description: "Click a country to see its weather and headlines.",
 };
 

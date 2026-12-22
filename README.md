@@ -1,4 +1,4 @@
-# World map
+# Terraview
 
 Click a country on the map, or search an address. If that country has state or province boundaries, those load next and you can click one. Weather is shown for a state, province, or address. Headlines come from that country's press.
 

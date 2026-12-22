@@ -16,7 +16,7 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
   return (
     <div className="map-veil guide-veil">
       <section className="map-intro" role="dialog" aria-modal="true" aria-labelledby="map-intro-title">
-        <h1 id="map-intro-title">World map</h1>
+        <h1 id="map-intro-title">Terraview</h1>
         <p>Click a place to see weather and news. Zoom in to see more of the map.</p>
         <h2>How it works</h2>
         <ul>

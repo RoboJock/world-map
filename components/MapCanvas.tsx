@@ -883,7 +883,7 @@ export default function MapCanvas({
           height={size.height}
           projection="geoMercator"
           projectionConfig={{ scale: fitted.scale, center: fitted.center }}
-          aria-label="World map"
+          aria-label="Terraview"
         >
           <ZoomableGroup
             center={viewCenter}
