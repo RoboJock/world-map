@@ -740,6 +740,14 @@ select {
   dominant-baseline: middle;
 }
 
+.country-names {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .country-name {
   fill: #e7f4fc;
   stroke: rgba(6, 22, 38, 0.78);
@@ -747,6 +755,17 @@ select {
   paint-order: stroke;
   stroke-linejoin: round;
   pointer-events: none;
+}
+
+.country-names .country-name {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #e7f4fc;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  paint-order: stroke fill;
+  -webkit-text-stroke-color: rgba(6, 22, 38, 0.78);
 }
 
 .country-name.compact {
@@ -948,6 +967,11 @@ html[data-theme="light"] .continent-name,
 html[data-theme="light"] .country-name {
   fill: #14384f;
   stroke: rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme="light"] .country-names .country-name {
+  color: #14384f;
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.9);
 }
 
 html[data-theme="light"] .water-label {
@@ -1285,14 +1309,17 @@ html[data-theme="light"] .equator-line {
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(10, 22, 34, 0.78);
+  color: #f7f4ee;
+  box-shadow: 0 8px 22px rgba(8, 12, 16, 0.28);
 }
 
 .world-button svg {
   display: block;
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
 }
 
 .world-button .earth-land {

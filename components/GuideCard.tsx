@@ -58,6 +58,13 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
                   .
                 </p>
                 <p>
+                  Land cover colors come from{" "}
+                  <a href="https://esa-worldcover.org/" target="_blank" rel="noreferrer">
+                    ESA WorldCover
+                  </a>
+                  , 2021.
+                </p>
+                <p>
                   Weather data by{" "}
                   <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
                     Open-Meteo

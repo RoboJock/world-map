@@ -20,12 +20,6 @@ export type WaterLabel = {
   max: number;
 };
 
-type ContinentLabel = {
-  name: string;
-  longitude: number;
-  latitude: number;
-};
-
 type Capital = {
   name: string;
   longitude: number;
@@ -40,6 +34,7 @@ type WaterLabelsProps = {
   scope: "oceans" | "lakes" | "zoom";
   countryIso: string | null;
   lands: Feature<Geometry>[] | null;
+  countries?: Feature<Geometry>[];
 };
 
 function isOcean(label: WaterLabel) {
@@ -109,13 +104,12 @@ function hitsLabel(x: number, y: number, name: string, others: { x: number; y: n
   });
 }
 
-export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsProps) {
+export default function WaterLabels({ scope, countryIso, lands, countries = [] }: WaterLabelsProps) {
   const { projection, width, height } = useMapContext();
   const settled = useSettledZoom();
   const { copy, worldWidth } = useWorldCopy();
   const { x, y, k } = settled;
   const [labels, setLabels] = useState<WaterLabel[]>([]);
-  const [continents, setContinents] = useState<ContinentLabel[]>([]);
   const [capitals, setCapitals] = useState<Capital[]>([]);
   const [lakes, setLakes] = useState<Feature<Geometry, LakeProperties>[]>([]);
 
@@ -124,10 +118,6 @@ export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsPro
     Promise.all([
       fetch("/geo/water-labels.json", { signal: controller.signal }).then((response) => {
         if (!response.ok) throw new Error("Water labels did not load");
-        return response.json();
-      }),
-      fetch("/geo/continent-labels.json", { signal: controller.signal }).then((response) => {
-        if (!response.ok) throw new Error("continents");
         return response.json();
       }),
       fetch("/geo/capitals.json", { signal: controller.signal }).then((response) => {
@@ -139,16 +129,14 @@ export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsPro
         return response.json();
       }),
     ])
-      .then(([water, continentLabels, capitalLabels, lakeCollection]: [WaterLabel[], ContinentLabel[], Capital[], FeatureCollection<Geometry, LakeProperties>]) => {
+      .then(([water, capitalLabels, lakeCollection]: [WaterLabel[], Capital[], FeatureCollection<Geometry, LakeProperties>]) => {
         setLabels(water);
-        setContinents(continentLabels);
         setCapitals(capitalLabels);
         setLakes(lakeCollection.features);
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setLabels([]);
-        setContinents([]);
         setCapitals([]);
         setLakes([]);
       });
@@ -188,7 +176,13 @@ export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsPro
     const anchors =
       scope === "lakes"
         ? capitals.filter((capital) => countryIso !== null && capital.iso2 === countryIso && capital.kind === "country")
-        : continents;
+        : countries.flatMap((country) => {
+            const name = country.properties && "name" in country.properties ? country.properties.name : "";
+            if (typeof name !== "string" || !name) return [];
+            const [longitude, latitude] = geoCentroid(country);
+            if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return [];
+            return [{ name, longitude, latitude }];
+          });
     const reserved = anchors
       .map((item) => {
         const point = project(item.longitude, item.latitude);
@@ -197,7 +191,7 @@ export default function WaterLabels({ scope, countryIso, lands }: WaterLabelsPro
       })
       .filter((item): item is { x: number; y: number; name: string } => item !== null);
     return placedLabels(chosen, project, zoom, reserved);
-  }, [capitals, chosen, continents, copy, countryIso, height, k, projection, scope, width, worldWidth, x, y]);
+  }, [capitals, chosen, copy, countries, countryIso, height, k, projection, scope, width, worldWidth, x, y]);
 
   return (
     <g className="water-labels" aria-hidden="true">

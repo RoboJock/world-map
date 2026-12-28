@@ -1,9 +1,10 @@
 "use client";
 
-import { Marker, createCoordinates, useMapContext } from "@vnedyalk0v/react19-simple-maps";
+import { useMapContext, useZoomPanContext } from "@vnedyalk0v/react19-simple-maps";
 import { geoArea, geoBounds, geoCentroid } from "d3-geo";
 import type { Feature, Geometry, Polygon } from "geojson";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSettledZoom } from "@/components/useSettledZoom";
 import { copyScreenX, useWorldCopy } from "@/components/WorldCopies";
 import { shortPlaceName } from "@/lib/placeNames";
@@ -11,6 +12,7 @@ import { shortPlaceName } from "@/lib/placeNames";
 type CountryNamesProps = {
   features: Feature<Geometry>[];
   compact?: boolean;
+  worldView?: boolean;
 };
 
 type PlacedName = {
@@ -85,8 +87,38 @@ function screenBox(
     maxX = Math.max(maxX, screenX);
     maxY = Math.max(maxY, screenY);
   }
-  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return { width: 0, height: 0 };
-  return { width: Math.max(0, maxX - minX), height: Math.max(0, maxY - minY) };
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 };
+  }
+  return {
+    minX,
+    minY,
+    maxX,
+    maxY,
+    width: Math.max(0, maxX - minX),
+    height: Math.max(0, maxY - minY),
+  };
+}
+
+function visibleBox(
+  box: { minX: number; minY: number; maxX: number; maxY: number },
+  width: number,
+  height: number,
+  top = 8,
+  bottom = 8,
+) {
+  const minX = Math.max(box.minX, 8);
+  const minY = Math.max(box.minY, top);
+  const maxX = Math.min(box.maxX, width - 8);
+  const maxY = Math.min(box.maxY, height - bottom);
+  return {
+    minX,
+    minY,
+    maxX,
+    maxY,
+    width: Math.max(0, maxX - minX),
+    height: Math.max(0, maxY - minY),
+  };
 }
 
 function fittedSize(name: string, boxWidth: number, boxHeight: number, compact: boolean) {
@@ -125,10 +157,16 @@ function chosenName(full: string, iso: string, boxWidth: number, boxHeight: numb
   return null;
 }
 
-export default function CountryNames({ features, compact = false }: CountryNamesProps) {
+export default function CountryNames({ features, compact = false, worldView = false }: CountryNamesProps) {
   const { projection, width, height } = useMapContext();
   const { x, y, k } = useSettledZoom();
+  const live = useZoomPanContext();
   const { copy, worldWidth } = useWorldCopy();
+  const [host, setHost] = useState<Element | null>(null);
+
+  useEffect(() => {
+    setHost(document.querySelector(".map-frame"));
+  }, []);
   const prepared = useMemo(
     () =>
       features.flatMap((feature) => {
@@ -148,34 +186,66 @@ export default function CountryNames({ features, compact = false }: CountryNames
         if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) return null;
         const screenX = copyScreenX(projected[0] * k + x, k, copy, worldWidth);
         const screenY = projected[1] * k + y;
-        if (screenX < -80 || screenY < -80 || screenX > width + 80 || screenY > height + 80) return null;
         const box = screenBox(feature.piece, projection, k, x, y, copy, worldWidth);
+        const top = worldView ? 72 : 16;
+        const bottom = worldView && width < 800 ? 110 : 8;
+        const visible = worldView ? visibleBox(box, width, height, top, bottom) : box;
+        const pointOnScreen =
+          screenX >= 16 && screenY >= top && screenX <= width - 16 && screenY <= height - (worldView && width < 800 ? 110 : 16);
+        if (!pointOnScreen && (!worldView || visible.width < 36 || visible.height < 10)) return null;
         const minWidth = compact ? 34 : 36;
-        const minHeight = compact ? 14 : 16;
-        if (box.width < minWidth || box.height < minHeight) return null;
-        if (!compact && box.width >= width * 0.62 && box.height >= height * 0.5) return null;
-        const chosen = chosenName(feature.name, feature.iso, box.width, box.height, compact);
+        const minHeight = worldView ? 10 : compact ? 14 : 16;
+        if (visible.width < minWidth || visible.height < minHeight) return null;
+        if (!compact && !worldView && box.width >= width * 0.62 && box.height >= height * 0.5) return null;
+        const chosen = chosenName(feature.name, feature.iso, visible.width, visible.height, compact);
+        const anchorX = pointOnScreen ? screenX : (visible.minX + visible.maxX) / 2;
+        const anchorY = pointOnScreen ? screenY : (visible.minY + visible.maxY) / 2;
         if (!chosen) {
           if (compact) return null;
           return {
             key: feature.key,
             name: shortPlaceName(feature.name, feature.iso) || feature.name,
             point: feature.point,
+            anchorX,
+            anchorY,
             area: feature.area,
             size: 9,
             fits: false,
           };
         }
-        return { key: feature.key, name: chosen.name, point: feature.point, area: feature.area, size: chosen.size, fits: true };
+        return {
+          key: feature.key,
+          name: chosen.name,
+          point: feature.point,
+          anchorX,
+          anchorY,
+          area: feature.area,
+          size: chosen.size,
+          fits: true,
+        };
       })
       .filter(
-        (item): item is { key: string; name: string; point: [number, number]; area: number; size: number; fits: boolean } =>
-          item !== null,
+        (item): item is {
+          key: string;
+          name: string;
+          point: [number, number];
+          anchorX: number;
+          anchorY: number;
+          area: number;
+          size: number;
+          fits: boolean;
+        } => item !== null,
       )
       .sort((a, b) => b.area - a.area);
 
     const next: PlacedName[] = [];
-    const leftover: { item: { key: string; name: string; point: [number, number]; size: number }; screenX: number; screenY: number }[] = [];
+    const leftover: {
+      item: { key: string; name: string; point: [number, number]; size: number };
+      screenX: number;
+      screenY: number;
+      originX: number;
+      originY: number;
+    }[] = [];
     const offsets: [number, number][] = [
       [0, 0],
       [0, -12],
@@ -192,22 +262,26 @@ export default function CountryNames({ features, compact = false }: CountryNames
     for (const item of ranked) {
       const projected = projection(item.point);
       if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) continue;
-      const screenX = copyScreenX(projected[0] * k + x, k, copy, worldWidth);
-      const screenY = projected[1] * k + y;
-      if (screenX < 16 || screenY < 16 || screenX > width - 16 || screenY > height - 16) continue;
+      const originX = copyScreenX(projected[0] * k + x, k, copy, worldWidth);
+      const originY = projected[1] * k + y;
+      const screenX = item.anchorX;
+      const screenY = item.anchorY;
+      const top = worldView ? 72 : 16;
+      const bottom = worldView && width < 800 ? 110 : 16;
+      if (screenX < 16 || screenY < top || screenX > width - 16 || screenY > height - bottom) continue;
       if (!item.fits) {
-        leftover.push({ item, screenX, screenY });
+        leftover.push({ item, screenX, screenY, originX, originY });
         continue;
       }
       const scale = item.size / 11;
       const spot = offsets.find(([dx, dy]) => {
         const labelX = screenX + dx * scale;
         const labelY = screenY + dy * scale;
-        if (labelX < 12 || labelY < 12 || labelX > width - 12 || labelY > height - 12) return false;
+        if (labelX < 12 || labelY < (worldView ? 72 : 12) || labelX > width - 12 || labelY > height - (worldView && width < 800 ? 110 : 12)) return false;
         return !overlaps(labelX, labelY, item.name, item.size, next);
       });
       if (!spot) {
-        leftover.push({ item, screenX, screenY });
+        leftover.push({ item, screenX, screenY, originX, originY });
         continue;
       }
       next.push({
@@ -217,8 +291,8 @@ export default function CountryNames({ features, compact = false }: CountryNames
         latitude: item.point[1],
         x: screenX + spot[0] * scale,
         y: screenY + spot[1] * scale,
-        dx: spot[0] * scale,
-        dy: spot[1] * scale,
+        dx: screenX - originX + spot[0] * scale,
+        dy: screenY - originY + spot[1] * scale,
         size: item.size,
       });
     }
@@ -249,7 +323,7 @@ export default function CountryNames({ features, compact = false }: CountryNames
       const spot = farOffsets.find(([dx, dy]) => {
         const labelX = pending.screenX + dx;
         const labelY = pending.screenY + dy;
-        if (labelX < 12 || labelY < 12 || labelX > width - 12 || labelY > height - 12) return false;
+        if (labelX < 12 || labelY < (worldView ? 72 : 12) || labelX > width - 12 || labelY > height - (worldView && width < 800 ? 110 : 12)) return false;
         return !overlaps(labelX, labelY, pending.item.name, size, next);
       });
       if (!spot) continue;
@@ -260,28 +334,39 @@ export default function CountryNames({ features, compact = false }: CountryNames
         latitude: pending.item.point[1],
         x: pending.screenX + spot[0],
         y: pending.screenY + spot[1],
-        dx: spot[0],
-        dy: spot[1],
+        dx: pending.screenX - pending.originX + spot[0],
+        dy: pending.screenY - pending.originY + spot[1],
         size,
       });
     }
     return next;
-  }, [compact, copy, height, k, prepared, projection, width, worldWidth, x, y]);
+  }, [compact, copy, height, k, prepared, projection, width, worldView, worldWidth, x, y]);
 
-  return (
-    <g className="country-names" pointerEvents="none">
-      {placed.map((item) => (
-        <Marker key={item.key} coordinates={createCoordinates(item.longitude, item.latitude)}>
-          <text
+  if (!host) return null;
+
+  return createPortal(
+    <div className="country-names" aria-hidden="true">
+      {placed.map((item) => {
+        const projected = projection([item.longitude, item.latitude]);
+        if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) return null;
+        const originX = copyScreenX(projected[0] * live.k + live.x, live.k, copy, worldWidth);
+        const originY = projected[1] * live.k + live.y;
+        return (
+          <span
+            key={`${copy}-${item.key}`}
             className={compact ? "country-name compact" : "country-name"}
-            dx={item.dx / k}
-            dy={item.dy / k}
-            style={{ fontSize: item.size / k, strokeWidth: Math.max(3, item.size * 0.18) / k }}
+            style={{
+              left: originX + item.dx,
+              top: originY + item.dy,
+              fontSize: item.size,
+              WebkitTextStrokeWidth: Math.max(3, item.size * 0.18),
+            }}
           >
             {item.name}
-          </text>
-        </Marker>
-      ))}
-    </g>
+          </span>
+        );
+      })}
+    </div>,
+    host,
   );
 }

@@ -99,6 +99,7 @@ export default function WorldApp() {
   const [meta, setMeta] = useState<Record<string, CountryMeta>>({});
   const [continents, setContinents] = useState<Record<string, string>>({});
   const [terrain, setTerrain] = useState(false);
+  const [landCover, setLandCover] = useState(false);
   const [dayNight, setDayNight] = useState(false);
   const [camera, setCamera] = useState<MapCamera | null>(null);
   const [mapZoomed, setMapZoomed] = useState(false);
@@ -241,7 +242,7 @@ export default function WorldApp() {
       });
   }
 
-  function loadHeadlines(code: string) {
+  function loadHeadlines(code: string, name = "") {
     const token = newsToken.current + 1;
     newsToken.current = token;
     if (!code) {
@@ -249,7 +250,7 @@ export default function WorldApp() {
       return;
     }
     setHeadlines({ status: "loading" });
-    fetchHeadlines(code)
+    fetchHeadlines(code, name)
       .then((data) => {
         if (newsToken.current !== token) return;
         setHeadlines(data.length ? { status: "ready", data } : { status: "empty" });
@@ -422,7 +423,7 @@ export default function WorldApp() {
     setStateWeather({ status: "idle" });
     setLanguage("English");
     requestTimeZone(pointFrom(centroid));
-    loadHeadlines(nextCountry.iso2);
+    loadHeadlines(nextCountry.iso2, nextCountry.name);
     loadStates(nextCountry.iso2);
     requestFocus({ kind: "country", feature, token: focusTokenNext() });
   }
@@ -439,7 +440,7 @@ export default function WorldApp() {
         iso2,
       });
       setLanguage("English");
-      loadHeadlines(iso2);
+      loadHeadlines(iso2, record?.name || country?.name || "");
       loadStates(iso2);
     }
     setAddress(null);
@@ -628,7 +629,7 @@ export default function WorldApp() {
     setLanguage("English");
     requestWeather({ latitude: hit.latitude, longitude: hit.longitude });
     requestTimeZone({ latitude: hit.latitude, longitude: hit.longitude });
-    loadHeadlines(hit.iso2);
+    loadHeadlines(hit.iso2, hit.country || match?.[1]?.name || "");
     loadStates(hit.iso2);
     return countryId;
   }
@@ -723,6 +724,7 @@ export default function WorldApp() {
           highlight={highlight}
           hideNames={guessing}
           terrain={terrain}
+          landCover={landCover}
           dayNight={dayNight}
           blocked={showGuide || guessing}
           camera={camera}
@@ -790,9 +792,29 @@ export default function WorldApp() {
             type="button"
             className={terrain ? "terrain-toggle on" : "terrain-toggle"}
             aria-pressed={terrain}
-            onClick={() => setTerrain((current) => !current)}
+            onClick={() => {
+              setTerrain((current) => {
+                const next = !current;
+                if (next) setLandCover(false);
+                return next;
+              });
+            }}
           >
             Terrain
+          </button>
+          <button
+            type="button"
+            className={landCover ? "terrain-toggle on" : "terrain-toggle"}
+            aria-pressed={landCover}
+            onClick={() => {
+              setLandCover((current) => {
+                const next = !current;
+                if (next) setTerrain(false);
+                return next;
+              });
+            }}
+          >
+            Land cover
           </button>
           <button
             type="button"

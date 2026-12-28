@@ -20,7 +20,6 @@ import dynamic from "next/dynamic";
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
 import CapitalMarkers from "@/components/CapitalMarkers";
-import ContinentNames from "@/components/ContinentNames";
 import CountryNames from "@/components/CountryNames";
 import LakeShapes from "@/components/LakeShapes";
 import NightShade from "@/components/NightShade";
@@ -31,7 +30,7 @@ import WaterLabels from "@/components/WaterLabels";
 import { SettledZoom } from "@/components/useSettledZoom";
 import WorldCopies, { wrapLongitude } from "@/components/WorldCopies";
 import { terrainBounds, useTerrainSource, type TerrainSource } from "@/components/useTerrain";
-import { fitMercator, fitWorld, mercatorPanBounds, splitFeatures, splitNearby } from "@/lib/fitMap";
+import { fitFeatures, fitWorld, mercatorPanBounds, splitFeatures, splitNearby } from "@/lib/fitMap";
 
 const loadStreetMap = () => import("@/components/StreetMap");
 const StreetMap = dynamic(loadStreetMap, { ssr: false });
@@ -69,6 +68,7 @@ type MapCanvasProps = {
   highlight: PlaceHighlightTarget | null;
   hideNames: boolean;
   terrain: boolean;
+  landCover: boolean;
   dayNight: boolean;
   blocked: boolean;
   camera: MapCamera | null;
@@ -182,6 +182,87 @@ function detailLevel(zoom: number): number {
   if (zoom >= 4.6) return 3;
   if (zoom >= 1.65) return 1;
   return 0;
+}
+
+function landCoverFrame(projection: (point: [number, number]) => [number, number] | null | undefined) {
+  const northwest = projection([-180, terrainBounds.maxLatitude]);
+  const southeast = projection([180, terrainBounds.minLatitude]);
+  if (!northwest || !southeast) return null;
+  return {
+    x: Math.min(northwest[0], southeast[0]),
+    y: Math.min(northwest[1], southeast[1]),
+    width: Math.abs(southeast[0] - northwest[0]),
+    height: Math.abs(southeast[1] - northwest[1]),
+  };
+}
+
+function useLandCoverHref(enabled: boolean, paths: { key: string; d: string }[]): string | null {
+  const { projection } = useMapContext();
+  const frame = landCoverFrame(projection);
+  const [href, setHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!enabled || !frame || paths.length === 0) {
+      setHref(null);
+      return;
+    }
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      const scale = 2;
+      canvas.width = Math.max(1, Math.round(frame.width * scale));
+      canvas.height = Math.max(1, Math.round(frame.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.scale(scale, scale);
+      context.translate(-frame.x, -frame.y);
+      context.fillStyle = "#fff";
+      for (const path of paths) context.fill(new Path2D(path.d));
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.globalCompositeOperation = "source-in";
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (cancelled || !blob) return;
+        setHref((current) => {
+          if (current) URL.revokeObjectURL(current);
+          return URL.createObjectURL(blob);
+        });
+      }, "image/png");
+    };
+    image.src = "/geo/landcover.png";
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, frame?.height, frame?.width, frame?.x, frame?.y, paths]);
+
+  useEffect(() => {
+    return () => {
+      setHref((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
+    };
+  }, []);
+
+  return enabled ? href : null;
+}
+
+function LandCoverImage({ href }: { href: string }) {
+  const { projection } = useMapContext();
+  const frame = landCoverFrame(projection);
+  if (!frame) return null;
+  return (
+    <image
+      href={href}
+      x={frame.x}
+      y={frame.y}
+      width={frame.width}
+      height={frame.height}
+      preserveAspectRatio="none"
+      pointerEvents="none"
+    />
+  );
 }
 
 function TerrainImage({ source, clipId, sharp: showSharp = true }: { source: TerrainSource; clipId: string; sharp?: boolean }) {
@@ -319,7 +400,7 @@ function cameraForFeature(
   const focusFeature = mode === "country" ? largestPolygon(target) ?? target : target;
   const parts = mode === "state" ? splitFeatures([focusFeature]).main : [focusFeature];
   const features = parts.length > 0 ? parts : [focusFeature];
-  const fit = crossesAntimeridian(focusFeature) ? null : fitMercator({ type: "FeatureCollection", features }, width, height);
+  const fit = fitFeatures(features, width, height);
   if (fit && worldScale > 0) {
     const fittedZoom = fit.scale / worldScale;
     const zoom = Math.min(12, Math.max(minZoom, fittedZoom));
@@ -339,12 +420,13 @@ function cameraForContinent(
   if (features.length === 0) return null;
   const nearby = splitNearby(features);
   const main = nearby.main.length > 0 ? nearby.main : features;
-  const fit = fitMercator({ type: "FeatureCollection", features: main }, width, height);
+  const fit = fitFeatures(main, width, height);
   if (fit && worldScale > 0) {
     const zoom = Math.min(12, Math.max(1.8, fit.scale / worldScale));
     return { center: fit.center, zoom };
   }
-  const [longitude, latitude] = geoCentroid({ type: "FeatureCollection", features: main });
+  const fallback = main.filter((feature) => !crossesAntimeridian(feature));
+  const [longitude, latitude] = geoCentroid({ type: "FeatureCollection", features: fallback.length > 0 ? fallback : main });
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
   return { center: createCoordinates(longitude, latitude), zoom: 1.8 };
 }
@@ -363,6 +445,7 @@ type MapSceneProps = {
   hideNames: boolean;
   terrain: boolean;
   terrainSource: TerrainSource | null;
+  landCover: boolean;
   dayNight: boolean;
   blocked: boolean;
   level: number;
@@ -391,6 +474,7 @@ const MapScene = memo(function MapScene({
   hideNames,
   terrain,
   terrainSource,
+  landCover,
   dayNight,
   blocked,
   level,
@@ -408,8 +492,6 @@ const MapScene = memo(function MapScene({
   const showCountryBorders = hideNames || level >= 1;
   const pickContinent = !hideNames && level < 1;
   const showStates = Boolean(states && level >= 3);
-  const showCountryNames = level >= 1;
-  const showContinentNames = level < 1;
   const showCapitals = Boolean(selectedCountryIso);
   const showRegionCapitals = Boolean(selectedCountryIso && (level >= 4 || selectedStateName));
   const countryPaths = useMemo(
@@ -420,6 +502,8 @@ const MapScene = memo(function MapScene({
       }),
     [countries, path],
   );
+  const landCoverHref = useLandCoverHref(landCover, countryPaths);
+  const landCoverReady = Boolean(landCover && landCoverHref);
   const stateCoveredIsos = useMemo(() => {
     const covered = new Set<string>();
     for (const feature of states?.features ?? []) {
@@ -464,6 +548,7 @@ const MapScene = memo(function MapScene({
                   {terrain && terrainSource ? (
                     <TerrainImage source={terrainSource} clipId={`land-shape-${copy}`} sharp={copy === 0} />
                   ) : null}
+                  {landCoverHref ? <LandCoverImage href={landCoverHref} /> : null}
                   {geographies.map((geo) => {
                     const name = featureName(geo);
                     const continentName = continentOf(continents, String(geo.id ?? ""));
@@ -474,7 +559,7 @@ const MapScene = memo(function MapScene({
                     const underStates = showStates && Boolean(iso) && stateCoveredIsos.has(iso);
                     const fill = underStates
                       ? "transparent"
-                      : terrain
+                      : terrain || landCoverReady
                         ? selected
                           ? "color-mix(in srgb, var(--selected) 42%, transparent)"
                           : lit
@@ -533,7 +618,7 @@ const MapScene = memo(function MapScene({
                             outline: "none",
                           },
                           hover: {
-                            fill: underStates ? "transparent" : terrain ? "color-mix(in srgb, var(--hover) 55%, transparent)" : "var(--hover)",
+                            fill: underStates ? "transparent" : terrain || landCoverReady ? "color-mix(in srgb, var(--hover) 55%, transparent)" : "var(--hover)",
                             stroke: pickContinent ? fill : "var(--border)",
                             strokeWidth: pickContinent ? 0.4 : 1.05,
                             outline: "none",
@@ -542,7 +627,7 @@ const MapScene = memo(function MapScene({
                             fill: underStates
                               ? "transparent"
                               : pickContinent
-                                ? terrain
+                                ? terrain || landCoverReady
                                   ? "color-mix(in srgb, var(--hover) 55%, transparent)"
                                   : "var(--hover)"
                                 : "var(--selected)",
@@ -569,7 +654,7 @@ const MapScene = memo(function MapScene({
                   geographies.map((geo) => {
                     const name = featureName(geo);
                     const selected = name === selectedStateName && featureIso(geo) === selectedCountryIso;
-                    const fill = terrain
+                    const fill = terrain || landCoverReady
                       ? selected
                         ? "color-mix(in srgb, var(--selected) 42%, transparent)"
                         : "transparent"
@@ -615,7 +700,9 @@ const MapScene = memo(function MapScene({
             {dayNight ? <NightShade /> : null}
             <PlaceHighlight target={highlight} />
             <Equator />
-            {hideNames ? null : <WaterLabels scope="zoom" countryIso={selectedCountryIso} lands={waterLands} />}
+            {hideNames ? null : (
+              <WaterLabels scope="zoom" countryIso={selectedCountryIso} lands={waterLands} countries={countries} />
+            )}
             {showCapitals && !hideNames ? (
               <CapitalMarkers
                 countryIso={selectedCountryIso}
@@ -624,9 +711,8 @@ const MapScene = memo(function MapScene({
                 showRegionCapitals={showRegionCapitals}
               />
             ) : null}
-            {showCountryNames && !hideNames ? <CountryNames features={countries} /> : null}
+            {hideNames ? null : <CountryNames features={countries} worldView={level < 1} />}
             {showStates && states && !hideNames ? <CountryNames features={states.features} compact /> : null}
-            {showContinentNames && !hideNames ? <ContinentNames /> : null}
           </>
         </SettledZoom>
       )}
@@ -646,6 +732,7 @@ export default function MapCanvas({
   highlight,
   hideNames,
   terrain,
+  landCover,
   dayNight,
   blocked,
   camera,
@@ -732,8 +819,6 @@ export default function MapCanvas({
   const showCountryBorders = hideNames || level >= 1;
   const pickContinent = !hideNames && level < 1;
   const showStates = Boolean(states && level >= 3);
-  const showCountryNames = level >= 1;
-  const showContinentNames = level < 1;
   const showCapitals = Boolean(selectedCountryIso);
   const showRegionCapitals = Boolean(selectedCountryIso && (level >= 4 || selectedStateName));
   const waterLands = useMemo(() => {
@@ -924,6 +1009,7 @@ export default function MapCanvas({
               hideNames={hideNames}
               terrain={terrain}
               terrainSource={terrainSource}
+              landCover={landCover}
               dayNight={dayNight}
               blocked={blocked}
               level={level}
