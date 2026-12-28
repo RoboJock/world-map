@@ -16,6 +16,7 @@ import { geoArea, geoBounds, geoCentroid } from "d3-geo";
 import type { Polygon } from "geojson";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { feature } from "topojson-client";
 import type { Topology } from "topojson-specification";
@@ -27,8 +28,8 @@ import Equator from "@/components/Equator";
 import MapGraticule from "@/components/MapGraticule";
 import PlaceHighlight, { type PlaceHighlightTarget } from "@/components/PlaceHighlight";
 import WaterLabels from "@/components/WaterLabels";
-import { SettledZoom } from "@/components/useSettledZoom";
-import WorldCopies, { wrapLongitude } from "@/components/WorldCopies";
+import { SettledZoom, useSettledZoom } from "@/components/useSettledZoom";
+import WorldCopies, { useWorldCopy, wrapLongitude } from "@/components/WorldCopies";
 import { terrainBounds, useTerrainSource, type TerrainSource } from "@/components/useTerrain";
 import { fitFeatures, fitWorld, mercatorPanBounds, splitFeatures, splitNearby } from "@/lib/fitMap";
 
@@ -196,72 +197,81 @@ function landCoverFrame(projection: (point: [number, number]) => [number, number
   };
 }
 
-function useLandCoverHref(enabled: boolean, paths: { key: string; d: string }[]): string | null {
-  const { projection } = useMapContext();
-  const frame = landCoverFrame(projection);
-  const [href, setHref] = useState<string | null>(null);
+function useLandCoverImage(enabled: boolean): HTMLImageElement | null {
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
 
   useEffect(() => {
-    if (!enabled || !frame || paths.length === 0) {
-      setHref(null);
+    if (!enabled) {
+      setImage(null);
       return;
     }
     let cancelled = false;
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement("canvas");
-      const scale = 2;
-      canvas.width = Math.max(1, Math.round(frame.width * scale));
-      canvas.height = Math.max(1, Math.round(frame.height * scale));
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      context.scale(scale, scale);
-      context.translate(-frame.x, -frame.y);
-      context.fillStyle = "#fff";
-      for (const path of paths) context.fill(new Path2D(path.d));
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.globalCompositeOperation = "source-in";
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => {
-        if (cancelled || !blob) return;
-        setHref((current) => {
-          if (current) URL.revokeObjectURL(current);
-          return URL.createObjectURL(blob);
-        });
-      }, "image/png");
+    const next = new Image();
+    next.onload = () => {
+      if (!cancelled) setImage(next);
     };
-    image.src = "/geo/landcover.png";
+    next.src = "/geo/landcover.png";
     return () => {
       cancelled = true;
     };
-  }, [enabled, frame?.height, frame?.width, frame?.x, frame?.y, paths]);
+  }, [enabled]);
 
-  useEffect(() => {
-    return () => {
-      setHref((current) => {
-        if (current) URL.revokeObjectURL(current);
-        return null;
-      });
-    };
-  }, []);
-
-  return enabled ? href : null;
+  return enabled ? image : null;
 }
 
-function LandCoverImage({ href }: { href: string }) {
-  const { projection } = useMapContext();
+function LandCoverCanvas({ image, paths }: { image: HTMLImageElement; paths: { key: string; d: string }[] }) {
+  const { projection, width, height } = useMapContext();
+  const live = useZoomPanContext();
+  const settled = useSettledZoom();
+  const { copy, worldWidth } = useWorldCopy();
   const frame = landCoverFrame(projection);
-  if (!frame) return null;
-  return (
-    <image
-      href={href}
-      x={frame.x}
-      y={frame.y}
-      width={frame.width}
-      height={frame.height}
-      preserveAspectRatio="none"
-      pointerEvents="none"
-    />
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [host, setHost] = useState<Element | null>(null);
+
+  useEffect(() => {
+    setHost(document.querySelector(".map-frame"));
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !frame || width < 2 || height < 2 || paths.length === 0) return;
+    const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(width * pixelRatio));
+    canvas.height = Math.max(1, Math.round(height * pixelRatio));
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    context.save();
+    context.translate(settled.x + copy * worldWidth * settled.k, settled.y);
+    context.scale(settled.k, settled.k);
+    context.fillStyle = "#fff";
+    for (const path of paths) context.fill(new Path2D(path.d));
+    context.restore();
+    context.globalCompositeOperation = "source-in";
+    context.imageSmoothingEnabled = false;
+    context.drawImage(
+      image,
+      (frame.x + copy * worldWidth) * settled.k + settled.x,
+      frame.y * settled.k + settled.y,
+      frame.width * settled.k,
+      frame.height * settled.k,
+    );
+    context.globalCompositeOperation = "source-over";
+  }, [copy, frame, height, host, image, paths, settled.k, settled.x, settled.y, width, worldWidth]);
+
+  if (!frame || !host) return null;
+  const scale = settled.k > 0 ? live.k / settled.k : 1;
+  return createPortal(
+    <canvas
+      ref={canvasRef}
+      className="land-cover-image"
+      style={{
+        transform: `translate(${live.x - settled.x * scale}px, ${live.y - settled.y * scale}px) scale(${scale})`,
+        transformOrigin: "0 0",
+      }}
+    />,
+    host,
   );
 }
 
@@ -443,6 +453,8 @@ type MapSceneProps = {
   selectedState: Feature<Geometry> | null;
   highlight: PlaceHighlightTarget | null;
   hideNames: boolean;
+  hidePlaceNames: boolean;
+  hideStateNames: boolean;
   terrain: boolean;
   terrainSource: TerrainSource | null;
   landCover: boolean;
@@ -472,6 +484,8 @@ const MapScene = memo(function MapScene({
   selectedState,
   highlight,
   hideNames,
+  hidePlaceNames,
+  hideStateNames,
   terrain,
   terrainSource,
   landCover,
@@ -502,8 +516,8 @@ const MapScene = memo(function MapScene({
       }),
     [countries, path],
   );
-  const landCoverHref = useLandCoverHref(landCover, countryPaths);
-  const landCoverReady = Boolean(landCover && landCoverHref);
+  const landCoverImage = useLandCoverImage(landCover);
+  const landCoverReady = Boolean(landCover && landCoverImage);
   const stateCoveredIsos = useMemo(() => {
     const covered = new Set<string>();
     for (const feature of states?.features ?? []) {
@@ -548,7 +562,7 @@ const MapScene = memo(function MapScene({
                   {terrain && terrainSource ? (
                     <TerrainImage source={terrainSource} clipId={`land-shape-${copy}`} sharp={copy === 0} />
                   ) : null}
-                  {landCoverHref ? <LandCoverImage href={landCoverHref} /> : null}
+                  {landCoverImage ? <LandCoverCanvas image={landCoverImage} paths={countryPaths} /> : null}
                   {geographies.map((geo) => {
                     const name = featureName(geo);
                     const continentName = continentOf(continents, String(geo.id ?? ""));
@@ -711,8 +725,8 @@ const MapScene = memo(function MapScene({
                 showRegionCapitals={showRegionCapitals}
               />
             ) : null}
-            {hideNames ? null : <CountryNames features={countries} worldView={level < 1} />}
-            {showStates && states && !hideNames ? <CountryNames features={states.features} compact /> : null}
+            {hideNames || hidePlaceNames ? null : <CountryNames features={countries} worldView={level < 1} />}
+            {showStates && states && !hideNames && !hidePlaceNames && !hideStateNames ? <CountryNames features={states.features} compact /> : null}
           </>
         </SettledZoom>
       )}
@@ -1007,6 +1021,8 @@ export default function MapCanvas({
               selectedState={selectedState}
               highlight={highlight}
               hideNames={hideNames}
+              hidePlaceNames={streetMode}
+              hideStateNames={viewZoom > 12}
               terrain={terrain}
               terrainSource={terrainSource}
               landCover={landCover}

@@ -814,7 +814,7 @@ export default function WorldApp() {
               });
             }}
           >
-            Land cover
+            Biomes
           </button>
           <button
             type="button"

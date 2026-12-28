@@ -196,7 +196,8 @@ export default function CountryNames({ features, compact = false, worldView = fa
         const minWidth = compact ? 34 : 36;
         const minHeight = worldView ? 10 : compact ? 14 : 16;
         if (visible.width < minWidth || visible.height < minHeight) return null;
-        if (!compact && !worldView && box.width >= width * 0.62 && box.height >= height * 0.5) return null;
+        if (!worldView && box.width >= width * 0.62 && box.height >= height * 0.5) return null;
+        if (compact && k > 12) return null;
         const chosen = chosenName(feature.name, feature.iso, visible.width, visible.height, compact);
         const anchorX = pointOnScreen ? screenX : (visible.minX + visible.maxX) / 2;
         const anchorY = pointOnScreen ? screenY : (visible.minY + visible.maxY) / 2;

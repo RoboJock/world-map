@@ -1,11 +1,13 @@
-import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 
 const source = join(tmpdir(), "worldcover-overview.tif");
-const width = 4096;
-const height = 1638;
+// The WorldCover overview covers 84°N to 60°S, not the full pole-to-pole span.
+const sourceNorth = 84;
+const sourceSouth = -60;
+const width = 12288;
+const height = Math.round((width * (sourceNorth - sourceSouth)) / 360);
 const { data } = await sharp(source, { limitInputPixels: false })
   .resize(width, height, { fit: "fill", kernel: "nearest" })
   .ensureAlpha()
@@ -28,19 +30,11 @@ const palette = new Map([
 
 const ice = [248, 250, 252];
 for (let y = 0; y < height; y += 1) {
-  const latitude = 90 - ((y + 0.5) / height) * 180;
   for (let x = 0; x < width; x += 1) {
     const index = (y * width + x) * 4;
     const alpha = data[index + 3];
     if (alpha < 16) {
-      if (latitude <= -60) {
-        data[index] = ice[0];
-        data[index + 1] = ice[1];
-        data[index + 2] = ice[2];
-        data[index + 3] = 255;
-      } else {
-        data[index + 3] = 0;
-      }
+      data[index + 3] = 0;
       continue;
     }
     const color = palette.get(`${data[index]},${data[index + 1]},${data[index + 2]}`);
@@ -63,10 +57,21 @@ const mercator = Buffer.alloc(width * mercatorHeight * 4);
 for (let y = 0; y < mercatorHeight; y += 1) {
   const mercatorY = mercatorTop - ((mercatorTop - mercatorBottom) * y) / Math.max(1, mercatorHeight - 1);
   const latitude = (Math.atan(Math.sinh(mercatorY)) * 180) / Math.PI;
-  const sourceY = Math.min(height - 1, Math.max(0, Math.round(((90 - latitude) / 180) * (height - 1))));
+  const sourceY =
+    latitude > sourceNorth || latitude < sourceSouth
+      ? -1
+      : Math.min(height - 1, Math.max(0, Math.round(((sourceNorth - latitude) / (sourceNorth - sourceSouth)) * (height - 1))));
   for (let x = 0; x < width; x += 1) {
-    const sourceIndex = (sourceY * width + x) * 4;
     const targetIndex = (y * width + x) * 4;
+    if (latitude < sourceSouth) {
+      mercator[targetIndex] = ice[0];
+      mercator[targetIndex + 1] = ice[1];
+      mercator[targetIndex + 2] = ice[2];
+      mercator[targetIndex + 3] = 255;
+      continue;
+    }
+    if (sourceY < 0) continue;
+    const sourceIndex = (sourceY * width + x) * 4;
     mercator[targetIndex] = data[sourceIndex];
     mercator[targetIndex + 1] = data[sourceIndex + 1];
     mercator[targetIndex + 2] = data[sourceIndex + 2];
@@ -75,12 +80,8 @@ for (let y = 0; y < mercatorHeight; y += 1) {
 }
 
 await sharp(mercator, { raw: { width, height: mercatorHeight, channels: 4 } })
-  .png({ compressionLevel: 9, palette: true })
+  .png({ compressionLevel: 9, palette: false })
   .toFile("public/geo/landcover.png");
 
 const info = await sharp("public/geo/landcover.png").metadata();
-writeFileSync(
-  "public/geo/landcover.json",
-  JSON.stringify({ width: info.width, height: info.height, minLatitude: -85, maxLatitude: 85 }),
-);
 console.log(info.width, info.height, info.size);
