@@ -26,9 +26,6 @@ type PlacePanelProps = {
   unit: TempUnit;
   onToggleUnit: () => void;
   headlines: Load<Headline[]>;
-  language: string;
-  languages: string[];
-  onLanguage: (language: string) => void;
 };
 
 function PlaceClock({ timeZone }: { timeZone: string }) {
@@ -75,13 +72,11 @@ export default function PlacePanel({
   unit,
   onToggleUnit,
   headlines,
-  language,
-  languages,
-  onLanguage,
 }: PlacePanelProps) {
   const [panelOpen, setPanelOpen] = useState(true);
   const [newsOpen, setNewsOpen] = useState(true);
   const [newsMore, setNewsMore] = useState(false);
+  const [originalOpen, setOriginalOpen] = useState<Record<string, boolean>>({});
   const [failedFlag, setFailedFlag] = useState<string | null>(null);
   const nameRef = useRef<HTMLSpanElement>(null);
   const placeLabel = title || (stateName && countryName ? `${stateName}, ${countryName}` : countryName);
@@ -99,6 +94,7 @@ export default function PlacePanel({
     setPanelOpen(true);
     setFailedFlag(null);
     setNewsMore(false);
+    setOriginalOpen({});
   }, [countryName, stateName, title]);
 
   useLayoutEffect(() => {
@@ -145,10 +141,7 @@ export default function PlacePanel({
     observer.observe(name);
     return () => observer.disconnect();
   }, [panelOpen, placeLabel, flagSrc]);
-  const visibleHeadlines =
-    headlines.status === "ready"
-      ? headlines.data.filter((item) => item.language === language).slice(0, 5)
-      : [];
+  const visibleHeadlines = headlines.status === "ready" ? headlines.data.slice(0, 5) : [];
 
   return (
     <section className={panelOpen ? "panel" : "panel collapsed"} aria-live="polite">
@@ -265,18 +258,6 @@ export default function PlacePanel({
           </div>
           {newsOpen ? (
             <>
-              {languages.length > 1 ? (
-                <label className="language">
-                  Language
-                  <select value={language} onChange={(event) => onLanguage(event.target.value)}>
-                    {languages.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
               {headlines.status === "loading" ? <p className="status">Loading headlines…</p> : null}
               {headlines.status === "empty" || headlines.status === "error" ? (
                 <p className="status">No headlines right now.</p>
@@ -287,14 +268,35 @@ export default function PlacePanel({
               {visibleHeadlines.length > 0 ? (
                 <>
                   <ul className="headlines">
-                    {(newsMore ? visibleHeadlines : visibleHeadlines.slice(0, 2)).map((item) => (
-                      <li key={item.url}>
-                        <a href={item.url} target="_blank" rel="noreferrer">
-                          {item.title}
-                        </a>
-                        {item.domain ? <span className="domain">{item.domain}</span> : null}
-                      </li>
-                    ))}
+                    {(newsMore ? visibleHeadlines : visibleHeadlines.slice(0, 2)).map((item) => {
+                      const showOriginal = Boolean(item.translated && item.originalTitle && originalOpen[item.url]);
+                      return (
+                        <li key={item.url}>
+                          <a href={item.url} target="_blank" rel="noreferrer">
+                            {showOriginal ? item.originalTitle : item.title}
+                          </a>
+                          {item.domain ? <span className="domain">{item.domain}</span> : null}
+                          {item.translated ? (
+                            <p className="headline-note">
+                              <span>
+                                {item.originalLanguage ? `Translated from ${item.originalLanguage}` : "Translated"}
+                              </span>
+                              {item.originalTitle ? (
+                                <button
+                                  type="button"
+                                  className="headline-original"
+                                  onClick={() =>
+                                    setOriginalOpen((current) => ({ ...current, [item.url]: !current[item.url] }))
+                                  }
+                                >
+                                  {showOriginal ? "Show English" : "Show original"}
+                                </button>
+                              ) : null}
+                            </p>
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
                   {visibleHeadlines.length > 2 ? (
                     <button type="button" className="show-more" onClick={() => setNewsMore((open) => !open)}>

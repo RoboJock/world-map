@@ -21,10 +21,10 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
         <h2>How it works</h2>
         <ul>
           <li>Drag to move. Scroll or pinch to zoom.</li>
-          <li>Click a continent, country, or smaller part to zoom in and view it&apos;s information.</li>
+          <li>Click a continent, country, or smaller part to zoom in and view its information.</li>
           <li>Keep zooming to see capitals, water, cities, and streets.</li>
           <li>Use the search bar to find a location more quickly.</li>
-          <li>Terrain view let&apos;s you see mountainous areas. The globe button on the top left returns to the world view.</li>
+          <li>Terrain view lets you see mountainous areas. The globe button on the top left returns to the world view.</li>
         </ul>
         {showSources ? (
           <>
@@ -65,16 +65,20 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
                   , 2021.
                 </p>
                 <p>
-                  Weather data by{" "}
+                  Weather data from{" "}
                   <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
                     Open-Meteo
-                  </a>
-                  . Temperature, conditions, today&apos;s high and low, and the local time zone.
+                  </a>{" "}
+                  includes temperature, conditions, today&apos;s high and low, and the local time zone.
                 </p>
                 <p>
-                  Headlines from{" "}
+                  Headlines come from{" "}
                   <a href="https://urgent.news/" target="_blank" rel="noreferrer">
                     urgent.news
+                  </a>
+                  . Some headlines are translated into English, including some from{" "}
+                  <a href="https://mymemory.translated.net/" target="_blank" rel="noreferrer">
+                    MyMemory
                   </a>
                   . They can be several hours old.
                 </p>
@@ -97,7 +101,7 @@ export default function GuideCard({ actionLabel, onAction, skip, onSkipChange, s
                   contributors.
                 </p>
                 <p>
-                  Country flags, and flags of the 50 United States, come from{" "}
+                  Country flags and flags of the 50 United States come from{" "}
                   <a href="https://flagcdn.com/" target="_blank" rel="noreferrer">
                     Flagpedia
                   </a>

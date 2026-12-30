@@ -85,15 +85,6 @@ function pointFrom(centroid: Coordinates | null): Point | null {
   return { latitude, longitude: wrapped };
 }
 
-function languagesIn(headlines: Headline[]): string[] {
-  const found = new Set(headlines.map((item) => item.language).filter(Boolean));
-  return [...found].sort((a, b) => {
-    if (a.toLowerCase() === "english") return -1;
-    if (b.toLowerCase() === "english") return 1;
-    return a.localeCompare(b);
-  });
-}
-
 export default function WorldApp() {
   const [world, setWorld] = useState<Topology | null>(null);
   const [meta, setMeta] = useState<Record<string, CountryMeta>>({});
@@ -119,7 +110,6 @@ export default function WorldApp() {
   const [stateWeather, setStateWeather] = useState<Load<Weather>>({ status: "idle" });
   const [placeTime, setPlaceTime] = useState<Load<string>>({ status: "idle" });
   const [headlines, setHeadlines] = useState<Load<Headline[]>>({ status: "idle" });
-  const [language, setLanguage] = useState("English");
   const [unit, setUnit] = useState<"C" | "F">("F");
   const [darkMode, setDarkMode] = useState(true);
   const [savedSkip, setSavedSkip] = useState(false);
@@ -199,14 +189,6 @@ export default function WorldApp() {
       cancelled = true;
     };
   }, []);
-
-  const languages = useMemo(
-    () => (headlines.status === "ready" ? languagesIn(headlines.data) : []),
-    [headlines],
-  );
-  const activeLanguage = languages.includes(language)
-    ? language
-    : languages.find((item) => item.toLowerCase() === "english") || languages[0] || "English";
 
   function requestWeather(point: Point | null) {
     const token = stateWeatherToken.current + 1;
@@ -421,7 +403,6 @@ export default function WorldApp() {
     setCountry(nextCountry);
     setStateName(null);
     setStateWeather({ status: "idle" });
-    setLanguage("English");
     requestTimeZone(pointFrom(centroid));
     loadHeadlines(nextCountry.iso2, nextCountry.name);
     loadStates(nextCountry.iso2);
@@ -439,7 +420,6 @@ export default function WorldApp() {
         name: record?.name || country?.name || "Country",
         iso2,
       });
-      setLanguage("English");
       loadHeadlines(iso2, record?.name || country?.name || "");
       loadStates(iso2);
     }
@@ -626,7 +606,6 @@ export default function WorldApp() {
     setAddress(hit);
     setCountry({ id: match?.[0] ?? "", name: hit.country || hit.label, iso2: hit.iso2 });
     setStateName(null);
-    setLanguage("English");
     requestWeather({ latitude: hit.latitude, longitude: hit.longitude });
     requestTimeZone({ latitude: hit.latitude, longitude: hit.longitude });
     loadHeadlines(hit.iso2, hit.country || match?.[1]?.name || "");
@@ -853,9 +832,6 @@ export default function WorldApp() {
           unit={unit}
           onToggleUnit={() => setUnit((current) => (current === "C" ? "F" : "C"))}
           headlines={headlines}
-          language={activeLanguage}
-          languages={languages}
-          onLanguage={setLanguage}
         />
       ) : null}
       {showGuide ? null : <InfoButton onClick={() => setGuideOpen(true)} />}

@@ -1389,13 +1389,6 @@ html[data-theme="light"] .equator-line {
   margin: 4px 0;
 }
 
-.language {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
 .headlines {
   list-style: none;
   margin: 0;
@@ -1414,6 +1407,28 @@ html[data-theme="light"] .equator-line {
 .domain {
   display: block;
   font-size: 0.85rem;
+}
+
+.headline-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.headline-original {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .show-more {
